@@ -73,7 +73,13 @@
       "expo-image",
       "expo-sharing",
       "expo-status-bar",
-      "react-native-compressor"
+      "react-native-compressor",
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT_UP"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -1,7 +1,9 @@
 import { File } from "expo-file-system";
+import * as ImageManipulator from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useColorScheme } from "nativewind";
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
   Alert,
@@ -9,6 +11,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  TextInputProps,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -25,40 +28,159 @@ import { useRouter } from "expo-router";
 
 import type { EducationEntry, WorkEntry } from "@/types/userTypes";
 
-const GENDER_OPTIONS = [
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
+type ImageType = "profile" | "cover";
+
+type PickedImage = {
+  uri: string;
+  width: number;
+  height: number;
+};
+
+/* ---------- Image config ---------- */
+
+const IMAGE_CONFIG: Record<
+  ImageType,
+  { aspect: [number, number]; maxWidth: number; compress: number }
+> = {
+  // profile: 1:1 square
+  profile: { aspect: [1, 1], maxWidth: 512, compress: 0.8 },
+  // cover: 6:2
+  cover: { aspect: [6, 2], maxWidth: 1200, compress: 0.8 },
+};
+
+/**
+ * User নিজে crop করার পর ছবিটা ছোট (resize) করে।
+ * ছবি maxWidth-এর চেয়ে ছোট হলে বড় করে না।
+ */
+const resizeImage = async (
+  asset: ImagePicker.ImagePickerAsset,
+  type: ImageType,
+): Promise<PickedImage> => {
+  const { maxWidth, compress } = IMAGE_CONFIG[type];
+
+  // আগে থেকেই ছোট হলে আর process করার দরকার নেই
+  if (asset.width <= maxWidth) {
+    return { uri: asset.uri, width: asset.width, height: asset.height };
+  }
+
+  const result = await ImageManipulator.manipulateAsync(
+    asset.uri,
+    [{ resize: { width: maxWidth } }],
+    { compress, format: ImageManipulator.SaveFormat.JPEG },
+  );
+
+  return { uri: result.uri, width: result.width, height: result.height };
+};
+
+const GENDER_OPTIONS: { labelKey: string; value: string; icon: IconName }[] = [
+  { labelKey: "profileData.genderMale", value: "male", icon: "man-outline" },
   {
-    label: "পুরুষ",
-    value: "male",
-    icon: "man-outline" as const,
-  },
-  {
-    label: "মহিলা",
+    labelKey: "profileData.genderFemale",
     value: "female",
-    icon: "woman-outline" as const,
+    icon: "woman-outline",
   },
   {
-    label: "অন্যান্য",
+    labelKey: "profileData.genderOther",
     value: "other",
-    icon: "transgender-outline" as const,
+    icon: "transgender-outline",
   },
 ];
 
+/* ---------- Reusable pieces ---------- */
+
+const Section = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) => (
+  <View className="mb-5">
+    <Text className="text-text-secondary dark:text-dark-text-secondary text-sm font-bold mb-2 px-1">
+      {title}
+    </Text>
+    <View className="bg-background-secondary dark:bg-dark-background-secondary border border-border dark:border-dark-border rounded-2xl p-4 gap-4">
+      {children}
+    </View>
+  </View>
+);
+
 const Field = ({
   label,
+  right,
   children,
 }: {
   label: string;
+  right?: React.ReactNode;
   children: React.ReactNode;
 }) => (
-  <View className="mb-4">
-    <Text className="text-text-tertiary dark:text-dark-text-tertiary text-xs font-medium uppercase tracking-widest mb-2">
-      {label}
-    </Text>
+  <View>
+    <View className="flex-row items-center justify-between mb-1.5 px-0.5">
+      <Text className="text-text-tertiary dark:text-dark-text-tertiary text-xs font-semibold">
+        {label}
+      </Text>
+      {right}
+    </View>
     {children}
   </View>
 );
 
+type InputProps = TextInputProps & {
+  icon?: IconName;
+  prefix?: string;
+  isDark: boolean;
+};
+
+const Input = ({ icon, prefix, isDark, multiline, ...props }: InputProps) => {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View
+      className={`flex-row rounded-xl border px-3.5 gap-2.5 bg-background dark:bg-dark-background ${
+        multiline ? "items-start py-3" : "items-center h-12"
+      } ${focused ? "border-accent" : "border-border dark:border-dark-border"}`}
+    >
+      {icon && (
+        <Ionicons
+          name={icon}
+          size={17}
+          color={focused ? "#00914d" : isDark ? "#8a8a8a" : "#6d6d6d"}
+          style={multiline ? { marginTop: 2 } : undefined}
+        />
+      )}
+      {prefix && (
+        <Text className="text-text-tertiary dark:text-dark-text-tertiary text-sm">
+          {prefix}
+        </Text>
+      )}
+      <TextInput
+        {...props}
+        multiline={multiline}
+        textAlignVertical={multiline ? "top" : "center"}
+        onFocus={(e) => {
+          setFocused(true);
+          props.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          props.onBlur?.(e);
+        }}
+        placeholderTextColor={isDark ? "#4a4a4a" : "#9ca3af"}
+        className="flex-1 text-text dark:text-dark-text font-medium"
+        style={
+          multiline
+            ? { minHeight: props.numberOfLines ? props.numberOfLines * 22 : 66 }
+            : undefined
+        }
+      />
+    </View>
+  );
+};
+
+/* ---------- Screen ---------- */
+
 export default function EditProfileScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
@@ -88,8 +210,11 @@ export default function EditProfileScreen() {
   const [form, setForm] = useState(initialForm);
   const [works, setWorks] = useState<WorkEntry[]>([]);
   const [educations, setEducations] = useState<EducationEntry[]>([]);
-  const [profileImage, setProfileImage] = useState<any>(null);
-  const [coverImage, setCoverImage] = useState<any>(null);
+  const [profileImage, setProfileImage] = useState<PickedImage | null>(null);
+  const [coverImage, setCoverImage] = useState<PickedImage | null>(null);
+
+  // কোন ছবিটা এখন pick/process হচ্ছে (spinner দেখানোর জন্য)
+  const [busyImage, setBusyImage] = useState<ImageType | null>(null);
 
   useEffect(() => {
     if (fullUser) {
@@ -99,7 +224,7 @@ export default function EditProfileScreen() {
     }
   }, [fullUser]);
 
-  // ✅ dirty check — কোনো পরিবর্তন হয়েছে কিনা
+  // কোনো পরিবর্তন হয়েছে কিনা
   const isDirty = useMemo(() => {
     if (profileImage || coverImage) return true;
     return (Object.keys(form) as (keyof typeof form)[]).some(
@@ -112,27 +237,68 @@ export default function EditProfileScreen() {
       <View className="flex-1 items-center justify-center bg-background dark:bg-dark-background">
         <ActivityIndicator color="#00914d" size="large" />
         <Text className="text-text-secondary dark:text-dark-text-secondary mt-3 text-sm">
-          লোড হচ্ছে...
+          {t("profileData.loading")}
         </Text>
       </View>
     );
   }
 
-  const pickImage = async (type: "profile" | "cover") => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: type === "profile" ? 0.6 : 0.7,
-      allowsEditing: true,
-      aspect: type === "profile" ? [1, 1] : [6, 2],
-    });
-    if (!result.canceled) {
-      if (type === "profile") setProfileImage(result.assets[0]);
-      else setCoverImage(result.assets[0]);
+  const pickImage = async (type: ImageType) => {
+    // আগের pick চলতে থাকলে আবার খুলব না
+    if (busyImage) return;
+    setBusyImage(type);
+
+    try {
+      const { aspect } = IMAGE_CONFIG[type];
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        // user নিজে crop করবে (profile 1:1, cover 6:2)
+        allowsEditing: true,
+        aspect,
+        quality: 0.8,
+        allowsMultipleSelection: false,
+        exif: false,
+      });
+
+      if (result.canceled || !result.assets?.[0]) return;
+
+      // crop শেষ, এখন শুধু resize করে ছোট করছি
+      const processed = await resizeImage(result.assets[0], type);
+
+      if (type === "profile") setProfileImage(processed);
+      else setCoverImage(processed);
+    } catch {
+      Alert.alert(
+        t("profileData.errorTitle"),
+        t("profileData.imagePickFailed"),
+      );
+    } finally {
+      setBusyImage(null);
     }
   };
 
   const handleChange = (key: string, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleBack = () => {
+    if (!isDirty) {
+      router.back();
+      return;
+    }
+    Alert.alert(
+      t("profileData.unsavedTitle"),
+      t("profileData.unsavedMessage"),
+      [
+        { text: t("profileData.stay"), style: "cancel" },
+        {
+          text: t("profileData.discard"),
+          style: "destructive",
+          onPress: () => router.back(),
+        },
+      ],
+    );
   };
 
   const handleSubmit = async () => {
@@ -170,9 +336,12 @@ export default function EditProfileScreen() {
       );
       router.back();
     } catch {
-      Alert.alert("ত্রুটি", "প্রোফাইল আপডেট করা যায়নি");
+      Alert.alert(t("profileData.errorTitle"), t("profileData.updateFailed"));
     }
   };
+
+  const coverUri = coverImage?.uri || fullUser?.coverImage;
+  const avatarUri = profileImage?.uri || fullUser?.profileImage;
 
   return (
     <View
@@ -180,10 +349,11 @@ export default function EditProfileScreen() {
       style={{ paddingTop: insets.top }}
     >
       {/* Header */}
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border dark:border-dark-border">
+      <View className="flex-row items-center justify-between px-4 py-3">
         <TouchableOpacity
-          onPress={() => router.back()}
-          className="w-9 h-9 rounded-full items-center justify-center bg-background-secondary dark:bg-dark-background-secondary"
+          onPress={handleBack}
+          activeOpacity={0.7}
+          className="w-10 h-10 rounded-full items-center justify-center bg-background-secondary dark:bg-dark-background-secondary"
         >
           <Ionicons
             name="arrow-back"
@@ -193,14 +363,14 @@ export default function EditProfileScreen() {
         </TouchableOpacity>
 
         <Text className="text-base font-bold text-text dark:text-dark-text">
-          প্রোফাইল সম্পাদন
+          {t("profileData.title")}
         </Text>
 
-        {/* ✅ isDirty না হলে button inactive */}
         <TouchableOpacity
           onPress={handleSubmit}
           disabled={!isDirty || isLoading}
-          className={`px-4 py-1.5 rounded-full ${
+          activeOpacity={0.8}
+          className={`min-w-[84px] h-10 px-4 rounded-full items-center justify-center ${
             isDirty
               ? "bg-accent"
               : "bg-background-tertiary dark:bg-dark-background-tertiary"
@@ -216,7 +386,7 @@ export default function EditProfileScreen() {
                   : "text-text-tertiary dark:text-dark-text-tertiary"
               }`}
             >
-              সংরক্ষণ
+              {t("profileData.save")}
             </Text>
           )}
         </TouchableOpacity>
@@ -224,218 +394,207 @@ export default function EditProfileScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
       >
-        {/* Cover */}
-        <TouchableOpacity
-          onPress={() => pickImage("cover")}
-          activeOpacity={0.85}
-          className="w-full h-36 bg-accent/10"
-        >
-          {coverImage ? (
-            <Image
-              source={{ uri: coverImage.uri }}
-              className="w-full h-full"
-              resizeMode="cover"
-            />
-          ) : fullUser?.coverImage ? (
-            <Image
-              source={{ uri: fullUser.coverImage }}
-              className="w-full h-full"
-              resizeMode="cover"
-            />
-          ) : (
-            <View className="flex-1 items-center justify-center gap-1">
-              <Ionicons name="image-outline" size={24} color="#00914d" />
-              <Text className="text-accent text-xs font-medium">
-                কভার ছবি পরিবর্তন করুন
-              </Text>
-            </View>
-          )}
-          <View className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/40 items-center justify-center">
-            <Ionicons name="camera-outline" size={16} color="#fff" />
-          </View>
-        </TouchableOpacity>
+        {/* Cover — 6:2 ratio */}
+        <View className="px-4">
+          <TouchableOpacity
+            onPress={() => pickImage("cover")}
+            disabled={!!busyImage}
+            activeOpacity={0.9}
+            style={{ aspectRatio: 6 / 2 }}
+            className="w-full rounded-3xl overflow-hidden bg-accent/10"
+          >
+            {coverUri ? (
+              <Image
+                source={{ uri: coverUri }}
+                className="w-full h-full"
+                resizeMode="cover"
+              />
+            ) : (
+              <View className="flex-1 items-center justify-center gap-1.5">
+                <Ionicons name="image-outline" size={26} color="#00914d" />
+                <Text className="text-accent text-xs font-medium">
+                  {t("profileData.changeCover")}
+                </Text>
+              </View>
+            )}
 
-        {/* Profile image */}
-        <View className="items-center -mt-12 mb-4">
+            {busyImage === "cover" ? (
+              <View className="absolute inset-0 items-center justify-center bg-black/40">
+                <ActivityIndicator color="#fff" />
+              </View>
+            ) : (
+              <View className="absolute bottom-3 right-3 flex-row items-center gap-1.5 bg-black/50 rounded-full px-3 py-1.5">
+                <Ionicons name="camera-outline" size={14} color="#fff" />
+                <Text className="text-white text-xs font-medium">
+                  {t("profileData.changeCover")}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {/* Avatar — 1:1 ratio */}
+        <View className="items-center -mt-12 mb-6">
           <TouchableOpacity
             onPress={() => pickImage("profile")}
-            activeOpacity={0.85}
+            disabled={!!busyImage}
+            activeOpacity={0.9}
           >
             <View className="w-24 h-24 rounded-full border-4 border-background dark:border-dark-background overflow-hidden bg-accent/20">
-              {profileImage ? (
+              {avatarUri ? (
                 <Image
-                  source={{ uri: profileImage.uri }}
-                  className="w-full h-full"
-                  resizeMode="cover"
-                />
-              ) : fullUser?.profileImage ? (
-                <Image
-                  source={{ uri: fullUser.profileImage }}
+                  source={{ uri: avatarUri }}
                   className="w-full h-full"
                   resizeMode="cover"
                 />
               ) : (
-                <View className="flex-1 items-center justify-center bg-accent/20">
-                  <Text className="text-accent text-2xl font-bold">
+                <View className="flex-1 items-center justify-center">
+                  <Text className="text-accent text-3xl font-bold">
                     {user.name?.charAt(0)?.toUpperCase()}
                   </Text>
                 </View>
               )}
+
+              {busyImage === "profile" && (
+                <View className="absolute inset-0 items-center justify-center bg-black/40">
+                  <ActivityIndicator color="#fff" />
+                </View>
+              )}
             </View>
-            <View className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-accent items-center justify-center border-2 border-background dark:border-dark-background">
-              <Ionicons name="camera-outline" size={13} color="#fff" />
+            <View className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent items-center justify-center border-2 border-background dark:border-dark-background">
+              <Ionicons name="camera" size={14} color="#fff" />
             </View>
           </TouchableOpacity>
           <Text className="text-text-tertiary dark:text-dark-text-tertiary text-xs mt-2">
-            প্রোফাইল ছবি পরিবর্তন করুন
+            {t("profileData.changeProfilePhoto")}
           </Text>
         </View>
 
         {/* Form */}
         <View className="px-4">
-          <Field label="পুরো নাম">
-            <View className="flex-row items-center bg-background-secondary dark:bg-dark-background-secondary border border-border dark:border-dark-border rounded-xl px-4 h-12 gap-3">
-              <Ionicons
-                name="person-outline"
-                size={16}
-                color={isDark ? "#8a8a8a" : "#6d6d6d"}
-              />
-              <TextInput
+          <Section title={t("profileData.sectionBasic")}>
+            <Field label={t("profileData.fullName")}>
+              <Input
+                isDark={isDark}
+                icon="person-outline"
                 value={form.name}
-                onChangeText={(t) => handleChange("name", t)}
-                placeholder="আপনার পুরো নাম"
-                placeholderTextColor={isDark ? "#3a3a3a" : "#9ca3af"}
-                className="flex-1 text-text dark:text-dark-text text-sm"
+                onChangeText={(v) => handleChange("name", v)}
+                placeholder={t("profileData.fullNamePlaceholder")}
               />
-            </View>
-          </Field>
+            </Field>
 
-          <Field label="ইউজারনেম">
-            <View className="flex-row items-center bg-background-secondary dark:bg-dark-background-secondary border border-border dark:border-dark-border rounded-xl px-4 h-12 gap-3">
-              <Text className="text-text-tertiary dark:text-dark-text-tertiary text-sm">
-                @
-              </Text>
-              <TextInput
+            <Field label={t("profileData.username")}>
+              <Input
+                isDark={isDark}
+                prefix="@"
                 value={form.username}
-                onChangeText={(t) => handleChange("username", t)}
-                placeholder="username"
-                placeholderTextColor={isDark ? "#3a3a3a" : "#9ca3af"}
+                onChangeText={(v) => handleChange("username", v)}
+                placeholder={t("profileData.usernamePlaceholder")}
                 autoCapitalize="none"
-                className="flex-1 text-text dark:text-dark-text text-sm"
+                autoCorrect={false}
               />
-            </View>
-          </Field>
+            </Field>
 
-          <Field label="বায়ো">
-            <View className="bg-background-secondary dark:bg-dark-background-secondary border border-border dark:border-dark-border rounded-xl px-4 py-3">
-              <TextInput
-                value={form.bio}
-                onChangeText={(t) => handleChange("bio", t)}
-                placeholder="সংক্ষিপ্ত পরিচয় লিখুন"
-                placeholderTextColor={isDark ? "#3a3a3a" : "#9ca3af"}
-                multiline
-                numberOfLines={2}
-                textAlignVertical="top"
-                className="text-text dark:text-dark-text text-sm"
-              />
-            </View>
-          </Field>
-
-          <Field label="সম্পর্কে">
-            <View className="bg-background-secondary dark:bg-dark-background-secondary border border-border dark:border-dark-border rounded-xl px-4 py-3">
-              <TextInput
-                value={form.aboutText}
-                onChangeText={(t) => handleChange("aboutText", t)}
-                placeholder="আপনার সম্পর্কে বিস্তারিত লিখুন"
-                placeholderTextColor={isDark ? "#3a3a3a" : "#9ca3af"}
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-                className="text-text dark:text-dark-text text-sm"
-              />
-            </View>
-          </Field>
-
-          <Field label="অবস্থান">
-            <View className="flex-row items-center bg-background-secondary dark:bg-dark-background-secondary border border-border dark:border-dark-border rounded-xl px-4 h-12 gap-3">
-              <Ionicons
-                name="location-outline"
-                size={16}
-                color={isDark ? "#8a8a8a" : "#6d6d6d"}
-              />
-              <TextInput
+            <Field label={t("profileData.location")}>
+              <Input
+                isDark={isDark}
+                icon="location-outline"
                 value={form.location}
-                onChangeText={(t) => handleChange("location", t)}
-                placeholder="আপনার শহর বা জেলা"
-                placeholderTextColor={isDark ? "#3a3a3a" : "#9ca3af"}
-                className="flex-1 text-text dark:text-dark-text text-sm"
+                onChangeText={(v) => handleChange("location", v)}
+                placeholder={t("profileData.locationPlaceholder")}
               />
-            </View>
-          </Field>
+            </Field>
+          </Section>
 
-          {/* ✅ Gender — radio style with icon */}
-          <Field label="লিঙ্গ">
-            <View className="gap-2">
-              {GENDER_OPTIONS.map((opt) => {
-                const selected = form.gender === opt.value;
-                return (
-                  <TouchableOpacity
-                    key={opt.value}
-                    onPress={() => handleChange("gender", opt.value)}
-                    activeOpacity={0.7}
-                    className={`flex-row items-center gap-3 px-4 h-13 py-3.5 rounded-xl border ${
-                      selected
-                        ? "bg-accent/10 border-accent"
-                        : "bg-background-secondary dark:bg-dark-background-secondary border-border dark:border-dark-border"
-                    }`}
-                  >
-                    {/* Icon */}
-                    <View
-                      className={`w-8 h-8 rounded-full items-center justify-center ${
+          <Section title={t("profileData.sectionAbout")}>
+            <Field
+              label={t("profileData.bio")}
+              right={
+                <Text className="text-text-tertiary dark:text-dark-text-tertiary text-[11px]">
+                  {t("profileData.charCount", { count: form.bio.length })}
+                </Text>
+              }
+            >
+              <Input
+                isDark={isDark}
+                multiline
+                numberOfLines={3}
+                value={form.bio}
+                onChangeText={(v) => handleChange("bio", v)}
+                placeholder={t("profileData.bioPlaceholder")}
+              />
+            </Field>
+
+            <Field
+              label={t("profileData.about")}
+              right={
+                <Text className="text-text-tertiary dark:text-dark-text-tertiary text-[11px]">
+                  {t("profileData.charCount", {
+                    count: form.aboutText.length,
+                  })}
+                </Text>
+              }
+            >
+              <Input
+                isDark={isDark}
+                multiline
+                numberOfLines={5}
+                value={form.aboutText}
+                onChangeText={(v) => handleChange("aboutText", v)}
+                placeholder={t("profileData.aboutPlaceholder")}
+              />
+            </Field>
+          </Section>
+
+          <Section title={t("profileData.sectionPersonal")}>
+            <Field label={t("profileData.gender")}>
+              <View className="flex-row gap-2">
+                {GENDER_OPTIONS.map((opt) => {
+                  const selected = form.gender === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      onPress={() => handleChange("gender", opt.value)}
+                      activeOpacity={0.75}
+                      className={`flex-1 items-center justify-center gap-1.5 py-3 rounded-xl border ${
                         selected
-                          ? "bg-accent"
-                          : "bg-background-tertiary dark:bg-dark-background-tertiary"
+                          ? "bg-accent/10 border-accent"
+                          : "bg-background dark:bg-dark-background border-border dark:border-dark-border"
                       }`}
                     >
-                      <Ionicons
-                        name={opt.icon}
-                        size={16}
-                        color={
-                          selected ? "#fff" : isDark ? "#8a8a8a" : "#6d6d6d"
-                        }
-                      />
-                    </View>
-
-                    {/* Label */}
-                    <Text
-                      className={`flex-1 text-sm font-semibold ${
-                        selected
-                          ? "text-accent"
-                          : "text-text-secondary dark:text-dark-text-secondary"
-                      }`}
-                    >
-                      {opt.label}
-                    </Text>
-
-                    {/* Radio indicator */}
-                    <View
-                      className={`w-5 h-5 rounded-full border-2 items-center justify-center ${
-                        selected
-                          ? "border-accent"
-                          : "border-border dark:border-dark-border"
-                      }`}
-                    >
-                      {selected && (
-                        <View className="w-2.5 h-2.5 rounded-full bg-accent" />
-                      )}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </Field>
+                      <View
+                        className={`w-9 h-9 rounded-full items-center justify-center ${
+                          selected
+                            ? "bg-accent"
+                            : "bg-background-tertiary dark:bg-dark-background-tertiary"
+                        }`}
+                      >
+                        <Ionicons
+                          name={opt.icon}
+                          size={18}
+                          color={
+                            selected ? "#fff" : isDark ? "#8a8a8a" : "#6d6d6d"
+                          }
+                        />
+                      </View>
+                      <Text
+                        className={`text-xs font-semibold ${
+                          selected
+                            ? "text-accent"
+                            : "text-text-secondary dark:text-dark-text-secondary"
+                        }`}
+                      >
+                        {t(opt.labelKey)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </Field>
+          </Section>
         </View>
       </ScrollView>
     </View>

@@ -1,3 +1,12 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useColorScheme } from "nativewind";
+import { useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { SvgProps } from "react-native-svg";
+
 import SaveIcon from "@/assets/icons/bookmark.svg";
 import handouticon from "@/assets/icons/journal.svg";
 import PrivateMessageicon from "@/assets/icons/privatemessage.svg";
@@ -9,13 +18,10 @@ import GreenMark from "@/components/ui/badges/GreenMark";
 import { useLogoutMutation } from "@/redux/api/authApi";
 import { clearUser } from "@/redux/features/auth/authSlice";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
-import { useRouter } from "expo-router";
-import { useColorScheme } from "nativewind";
-import { useTranslation } from "react-i18next";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { SvgProps } from "react-native-svg";
 import { useDrawer } from "./DrawerContext";
+
+// Drawer close animation (340ms) shesh howar por navigate korbe
+const NAV_DELAY = 300;
 
 interface MenuItem {
   icon: React.FC<SvgProps>;
@@ -37,22 +43,25 @@ export function MenuDrawerContent() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const iconColor = isDark ? "#f1f1f1" : "#1b1b1b";
+  const chevronColor = isDark ? "#6b6b6b" : "#b5b5b5";
 
-  const navigate = (route: string) => {
-    closeDrawer();
-    // DrawerLayout close animation শেষ হওয়ার পর navigate
-    setTimeout(() => {
-      router.push(route as any);
-    }, 250);
-  };
+  const navigate = useCallback(
+    (route: string) => {
+      closeDrawer();
+      setTimeout(() => {
+        router.push(route as any);
+      }, NAV_DELAY);
+    },
+    [closeDrawer, router],
+  );
 
-  // নিজের প্রোফাইলে সরাসরি যাওয়া: pathangan.com/username
-  const goToMyProfile = () => {
+  // Nijer profile e jawa
+  const goToMyProfile = useCallback(() => {
     if (!user?.username) return;
     navigate(`/(pages)/${encodeURIComponent(user.username)}`);
-  };
+  }, [navigate, user?.username]);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(() => {
     closeDrawer();
     setTimeout(async () => {
       try {
@@ -61,54 +70,57 @@ export function MenuDrawerContent() {
         dispatch(clearUser());
       }
       router.replace("/(auth)/login");
-    }, 300);
-  };
+    }, NAV_DELAY);
+  }, [closeDrawer, dispatch, logout, router]);
 
-  const menuItems: MenuItem[] = [
-    {
-      icon: SaveIcon,
-      label: t("savedPosts"),
-      route: "/(pages)/saved",
-    },
-    {
-      icon: PrivateMessageicon,
-      label: t("privateMessages"),
-      route: "/private-questions/privatequestion",
-    },
-
-    {
-      icon: SettingsIcon,
-      label: t("settings"),
-      route: "/(pages)/settings/settings",
-    },
-    {
-      icon: handouticon,
-      label: t("createHandout"),
-      route: "/(pages)/handouts/create",
-    },
-    {
-      icon: BlockIcon,
-      label: t("blockedData.blockedUsers"),
-      route: "/(pages)/profile/blocked-users",
-    },
-  ];
+  const menuItems: MenuItem[] = useMemo(
+    () => [
+      {
+        icon: SaveIcon,
+        label: t("savedPosts"),
+        route: "/(pages)/saved",
+      },
+      {
+        icon: PrivateMessageicon,
+        label: t("privateMessages"),
+        route: "/private-questions/privatequestion",
+      },
+      {
+        icon: handouticon,
+        label: t("createHandout"),
+        route: "/(pages)/handouts/create",
+      },
+      {
+        icon: BlockIcon,
+        label: t("blockedData.blockedUsers"),
+        route: "/(pages)/profile/blocked-users",
+      },
+      {
+        icon: SettingsIcon,
+        label: t("settings"),
+        route: "/(pages)/settings/settings",
+      },
+    ],
+    [t],
+  );
 
   return (
+    // Border nai — page-er shadow-i separation dibe
     <View
-      className="flex-1 bg-background dark:bg-dark-background border-r border-border dark:border-dark-border"
-      style={{ paddingTop: insets.top }}
+      className="flex-1 bg-background dark:bg-dark-background"
+      style={{ paddingTop: insets.top, paddingRight: 10 }}
     >
-      {/* User profile card */}
-      <View className="px-5 pt-4 pb-4  ">
+      {/* ===== Profile card ===== */}
+      <View className="px-4 pt-5 pb-3">
         <TouchableOpacity
-          className="flex-row gap-3 items-center px-4 py-3 rounded-2xl bg-background-secondary dark:bg-dark-background-secondary"
           onPress={goToMyProfile}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
+          className="flex-row items-center gap-3 p-4 rounded-3xl bg-background-secondary dark:bg-dark-background-secondary"
         >
           <ProfileImage
             uri={user?.profileImage}
             name={user?.name}
-            size={44}
+            size={52}
             isDeleted={isDeletedUser}
             recyclingKey={user?.id}
           />
@@ -116,61 +128,73 @@ export function MenuDrawerContent() {
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
               <Text
-                className="text-text dark:text-dark-text font-semibold text-base"
+                className="flex-shrink text-text dark:text-dark-text font-bold text-base"
                 numberOfLines={1}
               >
                 {user?.name ?? t("unknownUser")}
               </Text>
               <GreenMark mark={user?.greenmarkVerified || false} size={14} />
             </View>
-            <Text className="text-text-tertiary dark:text-dark-text-tertiary text-sm mt-0.5">
+            <Text
+              className="text-text-tertiary dark:text-dark-text-tertiary text-[13px] mt-0.5"
+              numberOfLines={1}
+            >
               @{user?.username ?? "unknown"}
             </Text>
           </View>
+
+          <Ionicons name="chevron-forward" size={18} color={chevronColor} />
         </TouchableOpacity>
       </View>
 
-      {/* Menu items */}
-      <ScrollView className="flex-1 px-3" showsVerticalScrollIndicator={false}>
-        <View className="py-3">
-          {menuItems.map((item) => (
-            <TouchableOpacity
-              key={item.label}
-              onPress={() => {
-                if (item.route) navigate(item.route);
-                if (item.onPress) {
-                  closeDrawer();
-                  setTimeout(item.onPress, 250);
-                }
-              }}
-              activeOpacity={0.65}
-              className="flex-row items-center gap-3 px-5 py-4 "
+      {/* ===== Menu items ===== */}
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {menuItems.map((item) => (
+          <TouchableOpacity
+            key={item.label}
+            onPress={() => {
+              if (item.route) {
+                navigate(item.route);
+              } else if (item.onPress) {
+                closeDrawer();
+                setTimeout(item.onPress, NAV_DELAY);
+              }
+            }}
+            activeOpacity={0.65}
+            className="flex-row items-center gap-3 px-2 py-2.5 rounded-2xl"
+          >
+            <View className="w-10 h-10 rounded-xl items-center justify-center bg-background-secondary dark:bg-dark-background-secondary">
+              <item.icon width={20} height={20} color={iconColor} />
+            </View>
+
+            <Text
+              className="flex-1 text-text dark:text-dark-text font-semibold text-[15px]"
+              numberOfLines={1}
             >
-              <View className="  items-center justify-center">
-                <item.icon width={22} height={22} color={iconColor} />
-              </View>
-              <Text className="text-text-secondary font-semibold dark:text-dark-text-secondary text-[15px]">
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+              {item.label}
+            </Text>
+
+            <Ionicons name="chevron-forward" size={16} color={chevronColor} />
+          </TouchableOpacity>
+        ))}
       </ScrollView>
 
-      {/* Logout */}
+      {/* ===== Logout ===== */}
       <View
-        className="border-t border-border dark:border-dark-border"
-        style={{ paddingBottom: insets.bottom + 8 }}
+        className="px-4 pt-3"
+        style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
       >
         <TouchableOpacity
           onPress={handleLogout}
-          activeOpacity={0.65}
-          className="flex-row items-center gap-4 px-5 py-4"
+          activeOpacity={0.7}
+          className="flex-row items-center justify-center gap-2.5 py-3.5 rounded-2xl bg-red-50 dark:bg-red-950/60"
         >
-          <View className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-950 items-center justify-center">
-            <LogoutIcon width={19} height={19} color="#ef4444" />
-          </View>
-          <Text className="text-red-500 font-semibold dark:text-red-400 text-[15px]">
+          <LogoutIcon width={18} height={18} color="#ef4444" />
+          <Text className="text-red-500 dark:text-red-400 font-bold text-[15px]">
             {t("logout")}
           </Text>
         </TouchableOpacity>
