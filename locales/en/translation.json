@@ -792,5 +792,23 @@
     "unsavedMessage": "Your changes haven't been saved. They'll be lost if you leave now.",
     "stay": "Stay",
     "discard": "Discard"
+  },
+  "imagePicker": {
+    "title": "Select photo",
+    "cropTitle": "Crop photo",
+    "cropHint": "Pinch to zoom, drag to move",
+    "done": "Done",
+    "empty": "No photos found",
+    "errorTitle": "Error",
+    "loadFailed": "Could not load the photo, please try again",
+    "maxTitle": "Limit reached",
+    "maxReached": "You can select up to {{count}} photos",
+    "permissionTitle": "Gallery access needed",
+    "permissionMessage": "Turn on photo permission from Settings to select images.",
+    "openSettings": "Open settings",
+    "titleMedia": "Select photo or video",
+    "mixedTitle": "Can't select this",
+    "mixedMedia": "Photos and videos can't be mixed",
+    "singleVideo": "Only one video is allowed per post"
   }
 }

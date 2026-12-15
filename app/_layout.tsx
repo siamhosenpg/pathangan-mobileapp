@@ -1,6 +1,7 @@
 import "@/utils/patchText";
 
 import NetworkBanner from "@/components/error/NetworkBanner";
+import { ImagePickerProvider } from "@/components/image-picker/ImagePickerProvider";
 import AuthInitializer from "@/components/ui/AuthInitializer";
 import { BottomSheetProvider } from "@/components/ui/bottom-sheet/BottomSheetProvider";
 import { FONT_FILES } from "@/constants/fonts";
@@ -61,19 +62,21 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <Provider store={store}>
-        <GestureHandlerRootView style={{ flex: 1 }}>
-          <BottomSheetProvider>
-            <AuthInitializer />
-            <AppInit />
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(pages)" />
-              <Stack.Screen name="user/[username]" />
-            </Stack>
-            <NetworkBanner />
-          </BottomSheetProvider>
-        </GestureHandlerRootView>
+        <ImagePickerProvider>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <BottomSheetProvider>
+              <AuthInitializer />
+              <AppInit />
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="(auth)" />
+                <Stack.Screen name="(pages)" />
+                <Stack.Screen name="user/[username]" />
+              </Stack>
+              <NetworkBanner />
+            </BottomSheetProvider>
+          </GestureHandlerRootView>
+        </ImagePickerProvider>
       </Provider>
     </SafeAreaProvider>
   );

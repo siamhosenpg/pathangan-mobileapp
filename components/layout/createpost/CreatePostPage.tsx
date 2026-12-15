@@ -1,3 +1,4 @@
+import { useImagePicker } from "@/components/image-picker/ImagePickerProvider";
 import { baseApi } from "@/redux/api/baseApi";
 import {
   useCreatePostMutation,
@@ -18,7 +19,6 @@ import {
 } from "@/utils/postValidation";
 import { Ionicons } from "@expo/vector-icons";
 import { File } from "expo-file-system";
-import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useColorScheme } from "nativewind";
 import {
@@ -160,6 +160,7 @@ export default function CreatePostPage() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const dispatch = useDispatch();
+  const { pickMedia: openMediaPicker, preload } = useImagePicker();
 
   const [activeType, setActiveType] = useState<PostType>("post");
   const [privacy, setPrivacy] = useState<Privacy>("public");
@@ -186,6 +187,11 @@ export default function CreatePostPage() {
   const submitLockRef = useRef(false);
   // ভিডিওর duration/fileSize রাখি (uri দিয়ে), compress এর সময় লাগবে
   const videoInfoRef = useRef<Record<string, VideoInfo>>({});
+
+  // page-এ ঢুকলেই গ্যালারি background-এ load শুরু
+  useEffect(() => {
+    preload();
+  }, [preload]);
 
   /* ─────────── Keyboard scroll ─────────── */
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -318,7 +324,7 @@ export default function CreatePostPage() {
 
   /* ─────────── Media ─────────── */
   /*
-   * নিয়ম:
+   * নিয়ম (picker নিজেও এগুলো মানে):
    * - ছবি: একসাথে একাধিক (সর্বোচ্চ MAX_MEDIA)
    * - ভিডিও: শুধু ১টা
    * - ছবি আর ভিডিও একসাথে দেওয়া যাবে না
@@ -340,45 +346,27 @@ export default function CreatePostPage() {
       // আগে ছবি বাছা থাকলে শুধু ছবিই দেখাবে, খালি থাকলে দুটোই
       const hasExistingImages = media.length > 0;
 
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: hasExistingImages ? ["images"] : ["images", "videos"],
-        allowsMultipleSelection: true,
-        selectionLimit: remaining,
-        quality: 0.85,
-        exif: false,
-        // picker নিজে ভিডিও আবার encode করবে না, compress আমরা নিজেরা করব
-        videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
-        // iPhone er HEIC auto JPG hoye jay
-        preferredAssetRepresentationMode:
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      const assets = await openMediaPicker({
+        max: remaining,
+        allowVideo: !hasExistingImages,
+        maxWidth: 1600,
+        compress: 0.85,
       });
-      if (result.canceled) return;
+      if (assets.length === 0) return;
 
-      const assets = result.assets;
-      const pickedVideos = assets.filter((a) => a.type === "video");
+      const pickedVideo = assets.find((a) => a.type === "video");
 
-      if (pickedVideos.length > 0) {
+      if (pickedVideo) {
         // ভিডিও + ছবি একসাথে
-        if (assets.length > pickedVideos.length) {
-          setErrorKey("errMixedMedia");
-          return;
-        }
-        // একাধিক ভিডিও
-        if (pickedVideos.length > 1) {
-          setErrorKey("errSingleVideo");
-          return;
-        }
-        // আগে ছবি থাকলে ভিডিও যোগ করা যাবে না
-        if (media.length > 0) {
+        if (assets.length > 1 || media.length > 0) {
           setErrorKey("errMixedMedia");
           return;
         }
 
         // ভিডিওর duration আর size মনে রাখি (duration মিলিসেকেন্ডে)
-        const v = pickedVideos[0];
-        videoInfoRef.current[v.uri] = {
-          duration: v.duration ?? undefined,
-          fileSize: v.fileSize ?? undefined,
+        videoInfoRef.current[pickedVideo.uri] = {
+          duration: pickedVideo.duration,
+          fileSize: pickedVideo.fileSize,
         };
       }
 
@@ -386,10 +374,9 @@ export default function CreatePostPage() {
         .filter((a) => !media.some((m) => m.uri === a.uri)) // duplicate bad
         .map((a) => ({
           uri: a.uri,
-          type: a.type === "video" ? "video" : "image",
-          fileName: a.fileName ?? undefined,
-          mimeType: a.mimeType ?? undefined,
-          thumbnail: a.type === "video" ? (a.uri ?? undefined) : undefined,
+          type: a.type,
+          fileName: a.fileName,
+          thumbnail: a.type === "video" ? a.uri : undefined,
         }));
 
       if (picked.length === 0) return;

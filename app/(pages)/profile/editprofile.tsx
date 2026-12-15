@@ -1,6 +1,4 @@
 import { File } from "expo-file-system";
-import * as ImageManipulator from "expo-image-manipulator";
-import * as ImagePicker from "expo-image-picker";
 import { useColorScheme } from "nativewind";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +16,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  useImagePicker,
+  type PickedImage,
+} from "@/components/image-picker/ImagePickerProvider";
+import {
   useGetUserByUsernameQuery,
   useUpdateUserMutation,
 } from "@/redux/api/userApi";
@@ -31,46 +33,14 @@ import type { EducationEntry, WorkEntry } from "@/types/userTypes";
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 type ImageType = "profile" | "cover";
 
-type PickedImage = {
-  uri: string;
-  width: number;
-  height: number;
-};
-
 /* ---------- Image config ---------- */
 
 const IMAGE_CONFIG: Record<
   ImageType,
   { aspect: [number, number]; maxWidth: number; compress: number }
 > = {
-  // profile: 1:1 square
-  profile: { aspect: [1, 1], maxWidth: 512, compress: 0.8 },
-  // cover: 6:2
-  cover: { aspect: [6, 2], maxWidth: 1200, compress: 0.8 },
-};
-
-/**
- * User নিজে crop করার পর ছবিটা ছোট (resize) করে।
- * ছবি maxWidth-এর চেয়ে ছোট হলে বড় করে না।
- */
-const resizeImage = async (
-  asset: ImagePicker.ImagePickerAsset,
-  type: ImageType,
-): Promise<PickedImage> => {
-  const { maxWidth, compress } = IMAGE_CONFIG[type];
-
-  // আগে থেকেই ছোট হলে আর process করার দরকার নেই
-  if (asset.width <= maxWidth) {
-    return { uri: asset.uri, width: asset.width, height: asset.height };
-  }
-
-  const result = await ImageManipulator.manipulateAsync(
-    asset.uri,
-    [{ resize: { width: maxWidth } }],
-    { compress, format: ImageManipulator.SaveFormat.JPEG },
-  );
-
-  return { uri: result.uri, width: result.width, height: result.height };
+  profile: { aspect: [1, 1], maxWidth: 512, compress: 0.8 }, // 1:1
+  cover: { aspect: [3, 1], maxWidth: 1200, compress: 0.8 }, // 3:1 (= 6:2)
 };
 
 const GENDER_OPTIONS: { labelKey: string; value: string; icon: IconName }[] = [
@@ -187,6 +157,7 @@ export default function EditProfileScreen() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const { user } = useAppSelector((state) => state.auth);
+  const { pickImage, preload } = useImagePicker();
 
   const [updateUser, { isLoading }] = useUpdateUserMutation();
 
@@ -213,8 +184,10 @@ export default function EditProfileScreen() {
   const [profileImage, setProfileImage] = useState<PickedImage | null>(null);
   const [coverImage, setCoverImage] = useState<PickedImage | null>(null);
 
-  // কোন ছবিটা এখন pick/process হচ্ছে (spinner দেখানোর জন্য)
-  const [busyImage, setBusyImage] = useState<ImageType | null>(null);
+  // page-এ ঢুকলেই গ্যালারি background-এ load শুরু
+  useEffect(() => {
+    preload();
+  }, [preload]);
 
   useEffect(() => {
     if (fullUser) {
@@ -243,39 +216,11 @@ export default function EditProfileScreen() {
     );
   }
 
-  const pickImage = async (type: ImageType) => {
-    // আগের pick চলতে থাকলে আবার খুলব না
-    if (busyImage) return;
-    setBusyImage(type);
-
-    try {
-      const { aspect } = IMAGE_CONFIG[type];
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        // user নিজে crop করবে (profile 1:1, cover 6:2)
-        allowsEditing: true,
-        aspect,
-        quality: 0.8,
-        allowsMultipleSelection: false,
-        exif: false,
-      });
-
-      if (result.canceled || !result.assets?.[0]) return;
-
-      // crop শেষ, এখন শুধু resize করে ছোট করছি
-      const processed = await resizeImage(result.assets[0], type);
-
-      if (type === "profile") setProfileImage(processed);
-      else setCoverImage(processed);
-    } catch {
-      Alert.alert(
-        t("profileData.errorTitle"),
-        t("profileData.imagePickFailed"),
-      );
-    } finally {
-      setBusyImage(null);
-    }
+  const handlePickImage = async (type: ImageType) => {
+    const img = await pickImage(IMAGE_CONFIG[type]);
+    if (!img) return;
+    if (type === "profile") setProfileImage(img);
+    else setCoverImage(img);
   };
 
   const handleChange = (key: string, value: string) => {
@@ -397,13 +342,12 @@ export default function EditProfileScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
       >
-        {/* Cover — 6:2 ratio */}
+        {/* Cover — 3:1 */}
         <View className="px-4">
           <TouchableOpacity
-            onPress={() => pickImage("cover")}
-            disabled={!!busyImage}
+            onPress={() => handlePickImage("cover")}
             activeOpacity={0.9}
-            style={{ aspectRatio: 6 / 2 }}
+            style={{ aspectRatio: 3 }}
             className="w-full rounded-3xl overflow-hidden bg-accent/10"
           >
             {coverUri ? (
@@ -420,27 +364,19 @@ export default function EditProfileScreen() {
                 </Text>
               </View>
             )}
-
-            {busyImage === "cover" ? (
-              <View className="absolute inset-0 items-center justify-center bg-black/40">
-                <ActivityIndicator color="#fff" />
-              </View>
-            ) : (
-              <View className="absolute bottom-3 right-3 flex-row items-center gap-1.5 bg-black/50 rounded-full px-3 py-1.5">
-                <Ionicons name="camera-outline" size={14} color="#fff" />
-                <Text className="text-white text-xs font-medium">
-                  {t("profileData.changeCover")}
-                </Text>
-              </View>
-            )}
+            <View className="absolute bottom-3 right-3 flex-row items-center gap-1.5 bg-black/50 rounded-full px-3 py-1.5">
+              <Ionicons name="camera-outline" size={14} color="#fff" />
+              <Text className="text-white text-xs font-medium">
+                {t("profileData.changeCover")}
+              </Text>
+            </View>
           </TouchableOpacity>
         </View>
 
-        {/* Avatar — 1:1 ratio */}
+        {/* Avatar — 1:1 */}
         <View className="items-center -mt-12 mb-6">
           <TouchableOpacity
-            onPress={() => pickImage("profile")}
-            disabled={!!busyImage}
+            onPress={() => handlePickImage("profile")}
             activeOpacity={0.9}
           >
             <View className="w-24 h-24 rounded-full border-4 border-background dark:border-dark-background overflow-hidden bg-accent/20">
@@ -455,12 +391,6 @@ export default function EditProfileScreen() {
                   <Text className="text-accent text-3xl font-bold">
                     {user.name?.charAt(0)?.toUpperCase()}
                   </Text>
-                </View>
-              )}
-
-              {busyImage === "profile" && (
-                <View className="absolute inset-0 items-center justify-center bg-black/40">
-                  <ActivityIndicator color="#fff" />
                 </View>
               )}
             </View>
