@@ -551,7 +551,7 @@
       "emailLabel": "Email",
       "emailPlaceholder": "example@email.com",
       "passwordLabel": "Password",
-      "passwordPlaceholder": "At least 6 characters",
+      "passwordPlaceholder": "At least 8 characters, letters and numbers",
       "strengthText": "Password: {{label}}",
       "strengthWeak": "Weak",
       "strengthFair": "Fair",
@@ -570,13 +570,20 @@
       "emailInvalid": "Enter a valid email",
       "passwordRequired": "Enter your password",
       "passwordShort": "Password must be at least 6 characters",
-      "termsRequired": "You must agree to the terms to continue"
+      "termsRequired": "You must agree to the terms to continue",
+      "passwordWeak": "Password must be at least 8 characters with at least one letter and one number",
+      "codeRequired": "Enter the 6-digit code"
     },
     "errors": {
       "network": "Can't reach the server. Please try again shortly.",
       "invalidCredentials": "Incorrect email or password.",
       "emailInUse": "An account with this email already exists.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "tooManyRequests": "Too many attempts. Please try again later",
+      "emailSendFailed": "Could not send the email. Please try again shortly",
+      "codeIncorrect": "Incorrect code. {{left}} attempts left",
+      "codeExpired": "The code is wrong or has expired. Please request a new one",
+      "tooManyAttempts": "Too many wrong attempts. Please request a new code"
     },
     "terms": {
       "sheetTitle": "Terms of Use",
@@ -589,6 +596,38 @@
       "agreeText": "I have read and understood all the terms above and agree to follow them.",
       "agreeButton": "I Agree, Continue",
       "saving": "Saving..."
+    },
+    "verify": {
+      "title": "Verify your email",
+      "subtitle": "We sent a 6-digit code to {{email}}",
+      "paste": "Paste code",
+      "submit": "Verify",
+      "submitting": "Verifying...",
+      "resend": "Resend code",
+      "resendIn": "You can resend in {{seconds}}s",
+      "resent": "A new code has been sent",
+      "spamHint": "Can't find it? Check your spam or promotions folder",
+      "backToLogin": "Back to login"
+    },
+    "forgot": {
+      "title": "Forgot password?",
+      "subtitle": "Enter your email and we'll send you a reset code",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@example.com",
+      "submit": "Send code",
+      "submitting": "Sending...",
+      "back": "Go back"
+    },
+    "reset": {
+      "title": "Set a new password",
+      "subtitle": "Enter the code sent to {{email}} and your new password",
+      "passwordLabel": "New password",
+      "passwordPlaceholder": "At least 8 characters, letters and numbers",
+      "submit": "Reset password",
+      "submitting": "Resetting...",
+      "successTitle": "Password updated",
+      "successMessage": "Now log in with your new password",
+      "ok": "OK"
     }
   },
   "privateData": {
@@ -810,5 +849,31 @@
     "mixedTitle": "Can't select this",
     "mixedMedia": "Photos and videos can't be mixed",
     "singleVideo": "Only one video is allowed per post"
+  },
+  "sessionData": {
+    "title": "Login Activity",
+    "subtitle": "See where you're logged in",
+    "thisDevice": "This device",
+    "loggedIn": "Logged in",
+    "lastActive": "Last active",
+    "loggedOut": "Logged out",
+    "logout": "Log out",
+    "logoutOthers": "Log out of all other devices",
+    "history": "Previous logins",
+    "confirmTitle": "Log out?",
+    "confirmOne": "This device will be logged out.",
+    "confirmOthers": "Every device except this one will be logged out.",
+    "confirmLogout": "Do you want to log out?",
+    "cancel": "Cancel",
+    "failed": "Something went wrong. Please try again",
+    "changePassword": "Change password",
+    "changePasswordSub": "You'll be logged out of all devices",
+    "currentRequired": "Enter your current password",
+    "mismatch": "The new passwords don't match",
+    "samePassword": "Choose a different password",
+    "wrongPassword": "Current password is incorrect",
+    "googleAccount": "This account uses Google sign-in and has no password",
+    "passwordChanged": "Password changed",
+    "loginAgain": "Log in again with your new password"
   }
 }

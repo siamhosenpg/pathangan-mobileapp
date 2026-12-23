@@ -1,4 +1,3 @@
-import { useGetMeQuery } from "@/redux/api/authApi";
 import { useAppSelector } from "@/redux/hooks";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -9,19 +8,13 @@ export default function GuestGuard({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
-  const { isLoading } = useGetMeQuery(undefined, {
-    refetchOnMountOrArgChange: true,
-  });
+  const { isAuthenticated, isReady } = useAppSelector((s) => s.auth);
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated) {
-      router.replace("/(tabs)/feed");
-    }
-  }, [isLoading, isAuthenticated]);
+    if (isReady && isAuthenticated) router.replace("/(tabs)/feed");
+  }, [isReady, isAuthenticated]);
 
-  if (isLoading) return null;
-  if (isAuthenticated) return null;
+  if (!isReady || isAuthenticated) return null;
 
   return <>{children}</>;
 }

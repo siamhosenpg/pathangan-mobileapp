@@ -3,7 +3,7 @@ export interface RegisterRequest {
   email: string;
   password: string;
   username?: string;
-  termsAccepted: boolean; // ✅ নতুন
+  termsAccepted: boolean;
 }
 
 export interface LoginRequest {
@@ -19,12 +19,48 @@ export interface AuthUser {
   email: string;
   badges?: string[];
   greenmarkVerified?: boolean;
-  termsUpToDate?: boolean; // ✅ নতুন
+  termsUpToDate?: boolean;
+  emailVerified?: boolean;
 }
 
+// login ও verify-email সফল হলে
 export interface AuthResponse {
-  token: string; // ← এটা add করো
+  token: string;
   user: AuthUser;
+  message: string;
+}
+
+// register সফল হলে token আসে না, শুধু কোড পাঠানো হয়
+export interface RegisterResponse {
+  message: string;
+  requiresVerification: boolean;
+  email: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+}
+
+export interface VerifyEmailRequest {
+  email: string;
+  code: string;
+}
+
+export interface EmailRequest {
+  email: string;
+}
+
+export interface OtpSentResponse {
+  message: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+}
+
+export interface ResetPasswordRequest {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+export interface MessageResponse {
   message: string;
 }
 
@@ -39,4 +75,5 @@ export interface LogoutResponse {
 export interface AuthState {
   user: AuthUser | null;
   isAuthenticated: boolean;
+  isReady: boolean;
 }

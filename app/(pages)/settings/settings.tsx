@@ -5,6 +5,7 @@ import SettingsCard from "@/components/ui/setting/SettingsCard";
 import SettingsRow from "@/components/ui/setting/SettingsRow";
 import VideoAutoplay from "@/components/ui/setting/VideoAutoplay";
 import { useTheme } from "@/hooks/useTheme";
+import { useLogoutMutation } from "@/redux/api/authApi";
 import { useAppSelector } from "@/redux/hooks";
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
@@ -12,6 +13,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Alert,
   Image,
   ScrollView,
   Switch,
@@ -26,18 +28,30 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { isDark, toggleTheme } = useTheme();
   const currentUser = useAppSelector((state) => state.auth.user);
+  const [logout, { isLoading: isLoggingOut }] = useLogoutMutation();
   const [notifEnabled, setNotifEnabled] = useState(true);
   const version = Constants.expoConfig?.version;
-
-  // Prosongo brand color
   const accent = "#00914d";
+
+  const handleLogout = () => {
+    if (isLoggingOut) return;
+    Alert.alert(t("settingData.logout"), t("sessionData.confirmLogout"), [
+      { text: t("sessionData.cancel"), style: "cancel" },
+      {
+        text: t("settingData.logout"),
+        style: "destructive",
+        onPress: () => {
+          logout();
+        },
+      },
+    ]);
+  };
 
   return (
     <SafeAreaView
       edges={["top"]}
       className="flex-1 bg-background dark:bg-dark-background"
     >
-      {/* ── Header ── */}
       <View className="flex-row items-center gap-3 px-5 pt-3 pb-3 border-b border-border dark:border-dark-border">
         <TouchableOpacity
           onPress={() => router.back()}
@@ -58,9 +72,13 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 32 }}
       >
-        {/* ── Profile Card ── */}
         <TouchableOpacity
-          onPress={() => router.push("/profile")}
+          onPress={() =>
+            currentUser?.username &&
+            router.push(
+              `/(pages)/${encodeURIComponent(currentUser.username)}` as any,
+            )
+          }
           activeOpacity={0.7}
           className="flex-row items-center gap-4 mx-5 mt-5 mb-5 p-4 rounded-2xl bg-background-secondary dark:bg-dark-background-secondary border border-border dark:border-dark-border"
         >
@@ -82,13 +100,12 @@ export default function SettingsScreen() {
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
               <Text className="text-base font-semibold text-text dark:text-dark-text">
-                {currentUser?.name || "Shium Hossen"}
+                {currentUser?.name}
               </Text>
               <GreenMark mark={!!currentUser?.greenmarkVerified} size={16} />
             </View>
-
             <Text className="text-sm text-text-tertiary dark:text-dark-text-tertiary mt-[2px]">
-              @{currentUser?.username || "shium"}
+              @{currentUser?.username}
             </Text>
           </View>
           <View className="px-3 py-1 rounded-full border border-accent">
@@ -98,7 +115,6 @@ export default function SettingsScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* ── Account Section ── */}
         <View className="px-5">
           <Text className="text-[11px] font-medium text-text-tertiary dark:text-dark-text-tertiary tracking-widest uppercase mb-2">
             {t("settingData.accountSection")}
@@ -110,7 +126,7 @@ export default function SettingsScreen() {
               iconColor={accent}
               title={t("settingData.profileInfo")}
               subtitle={t("settingData.profileInfoSub")}
-              onPress={() => router.push("/edit-profile")}
+              onPress={() => router.push("/(pages)/profile/editprofile" as any)}
             />
             <SettingsRow
               icon="lock-closed-outline"
@@ -118,7 +134,19 @@ export default function SettingsScreen() {
               iconColor="#5b9fd4"
               title={t("settingData.password")}
               subtitle={t("settingData.passwordSub")}
-              onPress={() => router.push("/change-password")}
+              onPress={() =>
+                router.push("/(pages)/settings/change-password" as any)
+              }
+            />
+            <SettingsRow
+              icon="phone-portrait-outline"
+              iconBg={isDark ? "#1a2a3a" : "#e8f0f8"}
+              iconColor="#5b9fd4"
+              title={t("sessionData.title")}
+              subtitle={t("sessionData.subtitle")}
+              onPress={() =>
+                router.push("/(pages)/settings/login-activity" as any)
+              }
             />
             <SettingsRow
               icon="notifications-outline"
@@ -138,7 +166,6 @@ export default function SettingsScreen() {
           </SettingsCard>
         </View>
 
-        {/* ── App Section ── */}
         <View className="px-5">
           <Text className="text-[11px] font-medium text-text-tertiary dark:text-dark-text-tertiary tracking-widest uppercase mb-2">
             {t("settingData.appSection")}
@@ -167,14 +194,13 @@ export default function SettingsScreen() {
                 />
               }
             />
-
             <SettingsRow
               icon="shield-outline"
               iconBg={isDark ? "#09330946" : "#e8f5ee"}
               iconColor={accent}
               title={t("settingData.privacy")}
               subtitle={t("settingData.privacySub")}
-              onPress={() => router.push("/privacy")}
+              onPress={() => router.push("/privacy" as any)}
             />
             <SettingsRow
               icon="sparkles-outline"
@@ -193,7 +219,6 @@ export default function SettingsScreen() {
           <FontSetting />
         </View>
 
-        {/* ── More Section ── */}
         <View className="px-5">
           <Text className="text-[11px] font-medium text-text-tertiary dark:text-dark-text-tertiary tracking-widest uppercase mb-2">
             {t("settingData.moreSection")}
@@ -227,7 +252,7 @@ export default function SettingsScreen() {
               iconBg={isDark ? "#1a1a1a" : "#f5f5f5"}
               iconColor="#8a8a8a"
               title={t("settingData.about")}
-              onPress={() => router.push("/about")}
+              onPress={() => router.push("/about" as any)}
             />
             <SettingsRow
               icon="log-out-outline"
@@ -235,14 +260,11 @@ export default function SettingsScreen() {
               iconColor="#f87171"
               title={t("settingData.logout")}
               titleClass="text-red-400"
-              onPress={() => {
-                /* logout logic */
-              }}
+              onPress={handleLogout}
             />
           </SettingsCard>
         </View>
 
-        {/* ── Danger Zone ── */}
         <View className="px-5">
           <Text className="text-[11px] font-medium text-red-400 tracking-widest uppercase mb-2">
             {t("settingData.dangerZone")}
@@ -255,12 +277,11 @@ export default function SettingsScreen() {
               title={t("settingData.deleteAccount")}
               subtitle={t("settingData.deleteAccountSub")}
               titleClass="text-red-400"
-              onPress={() => router.push("/delete-account")}
+              onPress={() => router.push("/delete-account" as any)}
             />
           </SettingsCard>
         </View>
 
-        {/* ── Version ── */}
         <Text className="text-center text-xs text-text-tertiary dark:text-dark-text-tertiary mt-2">
           {t("settingData.version")} {version}
         </Text>

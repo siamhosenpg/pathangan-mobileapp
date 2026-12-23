@@ -1,7 +1,7 @@
 import { useBottomSheet } from "@/components/ui/bottom-sheet/BottomSheetProvider";
-import { useGetMeQuery, useRegisterMutation } from "@/redux/api/authApi";
-import { setUser } from "@/redux/features/auth/authSlice";
-import { useAppDispatch } from "@/redux/hooks";
+import { useRegisterMutation } from "@/redux/api/authApi";
+import { isNetworkError, parseAuthError } from "@/utils/authErrors";
+import { isPasswordValid } from "@/utils/passwordRules";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -65,9 +65,7 @@ const STRENGTH_KEYS = ["", "strengthWeak", "strengthFair", "strengthStrong"];
 export default function RegisterForm({ onSwitch }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
-  const dispatch = useAppDispatch();
   const [register, { isLoading }] = useRegisterMutation();
-  const { refetch } = useGetMeQuery();
   const { open } = useBottomSheet();
 
   const [form, setForm] = useState({ name: "", email: "", password: "" });
@@ -89,8 +87,9 @@ export default function RegisterForm({ onSwitch }: Props) {
       errors.email = t("authData.validation.emailRequired");
     else if (!EMAIL_REGEX.test(form.email.trim()))
       errors.email = t("authData.validation.emailInvalid");
-    if (form.password.length < 6)
-      errors.password = t("authData.validation.passwordShort");
+    // ব্যাকএন্ডের নিয়মের সাথে মেলানো: ৮+ অক্ষর, অক্ষর ও সংখ্যা দুটোই
+    if (!isPasswordValid(form.password))
+      errors.password = t("authData.validation.passwordWeak");
     if (!agreed) errors.terms = t("authData.validation.termsRequired");
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -107,14 +106,26 @@ export default function RegisterForm({ onSwitch }: Props) {
         password: form.password,
         termsAccepted: true,
       }).unwrap();
-      dispatch(setUser(res.user));
-      await refetch();
-      router.replace("/(tabs)/feed");
+
+      // login হয় না, ইমেইলে যাওয়া কোড দেওয়ার স্ক্রিনে যাই
+      router.push({
+        pathname: "/(auth)/verify-email",
+        params: {
+          email: res.email,
+          resendAfter: String(res.resendAfterSeconds ?? 60),
+        },
+      });
     } catch (err: any) {
-      if (err?.status === "FETCH_ERROR")
+      const e = parseAuthError(err);
+
+      if (isNetworkError(e.status))
         setServerError(t("authData.errors.network"));
-      else if (err?.status === 409)
+      else if (e.status === 409)
         setServerError(t("authData.errors.emailInUse"));
+      else if (e.status === 429)
+        setServerError(t("authData.errors.tooManyRequests"));
+      else if (e.code === "EMAIL_SEND_FAILED")
+        setServerError(t("authData.errors.emailSendFailed"));
       else setServerError(t("authData.errors.generic"));
     }
   };

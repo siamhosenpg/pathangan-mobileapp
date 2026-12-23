@@ -8,6 +8,7 @@ import { useGetMeQuery, useLoginMutation } from "@/redux/api/authApi";
 import { setUser } from "@/redux/features/auth/authSlice";
 import { useAppDispatch } from "@/redux/hooks";
 import type { LoginRequest } from "@/types/authTypes";
+import { isNetworkError, parseAuthError } from "@/utils/authErrors";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -69,13 +70,26 @@ export default function LoginForm({ onSwitch }: Props) {
       await refetch();
       router.replace("/(tabs)/feed");
     } catch (err: any) {
-      if (err?.status === "FETCH_ERROR") {
+      const e = parseAuthError(err);
+
+      if (isNetworkError(e.status)) {
         setLoginError(t("authData.errors.network"));
-      } else if (err?.status === 401) {
+      } else if (e.status === 401) {
         setLoginError(t("authData.errors.invalidCredentials"));
-      } else if (err?.status === 403 && err?.data?.message) {
+      } else if (e.status === 403 && e.code === "EMAIL_NOT_VERIFIED") {
+        // ইমেইল ভেরিফাই হয়নি: সার্ভার নিজেই নতুন কোড পাঠিয়েছে, কোড দেওয়ার স্ক্রিনে যাই
+        router.push({
+          pathname: "/(auth)/verify-email",
+          params: {
+            email: e.email ?? form.email.trim(),
+            resendAfter: String(e.resendAfterSeconds ?? 60),
+          },
+        });
+      } else if (e.status === 403 && e.message) {
         // suspended / banned ইত্যাদির বার্তা backend থেকে আসে
-        setLoginError(err.data.message);
+        setLoginError(e.message);
+      } else if (e.status === 429) {
+        setLoginError(t("authData.errors.tooManyRequests"));
       } else {
         setLoginError(t("authData.errors.generic"));
       }
@@ -152,9 +166,19 @@ export default function LoginForm({ onSwitch }: Props) {
               autoCapitalize="none"
               error={fieldErrors.password}
               rightLabel={
-                <Text className="text-accent text-xs font-medium">
-                  {t("authData.login.forgotPassword")}
-                </Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    router.push({
+                      pathname: "/(auth)/forgot-password",
+                      params: { email: form.email.trim() },
+                    })
+                  }
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Text className="text-accent text-xs font-medium">
+                    {t("authData.login.forgotPassword")}
+                  </Text>
+                </TouchableOpacity>
               }
             />
 

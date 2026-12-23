@@ -1,40 +1,43 @@
 import { clearUser } from "@/redux/features/auth/authSlice";
+import { getDeviceHeaders } from "@/utils/deviceHeaders";
 import { createApi, fetchBaseQuery, retry } from "@reduxjs/toolkit/query/react";
 import * as SecureStore from "expo-secure-store";
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: process.env.EXPO_PUBLIC_API_URL,
   credentials: "include",
-  timeout: 15000, // ১৫ সেকেন্ডের বেশি ঝুলে থাকবে না -> TIMEOUT_ERROR
+  timeout: 15000,
   prepareHeaders: async (headers) => {
     const token = await SecureStore.getItemAsync("token");
-    if (token) {
-      headers.set("authorization", `Bearer ${token}`);
-    }
+    if (token) headers.set("authorization", `Bearer ${token}`);
+
+    const device = await getDeviceHeaders();
+    Object.entries(device).forEach(([key, value]) => headers.set(key, value));
+
     return headers;
   },
 });
 
-// ===================== ১. 401 হলে session শেষ =====================
-// শুধু তখনই logout করবো যখন user এর আগে থেকে token ছিল।
-// (না হলে login এ ভুল password দিলেও 401 আসে, তখন logout করা ভুল হবে)
+// এই ফোনে session শেষ করা: token, user আর আগের user-এর cache মুছে ফেলা
+export const endSession = async (dispatch: (action: any) => unknown) => {
+  await SecureStore.deleteItemAsync("token");
+  dispatch(clearUser());
+  dispatch(baseApi.util.resetApiState());
+};
+
 const baseQueryWithAuth: typeof rawBaseQuery = async (args, api, extra) => {
+  const tokenUsed = await SecureStore.getItemAsync("token");
   const result = await rawBaseQuery(args, api, extra);
 
-  if (result.error?.status === 401) {
-    const token = await SecureStore.getItemAsync("token");
-    if (token) {
-      await SecureStore.deleteItemAsync("token");
-      api.dispatch(clearUser());
-    }
+  if (result.error?.status === 401 && tokenUsed) {
+    // এর মধ্যে নতুন login হয়ে থাকলে পুরনো request-এর 401 সেটা মুছবে না
+    const current = await SecureStore.getItemAsync("token");
+    if (current === tokenUsed) await endSession(api.dispatch);
   }
 
   return result;
 };
 
-// ===================== ২. Retry: শুধু network/server error এ =====================
-// 4xx (client ভুল) এ retry করে লাভ নেই, তাই সাথে সাথে থামিয়ে দিই।
-// retry এর ভেতরে exponential backoff নিজে থেকেই আছে।
 const baseQueryWithRetry = retry(
   async (args, api, extra) => {
     const result = await baseQueryWithAuth(args, api, extra);
@@ -49,9 +52,6 @@ const baseQueryWithRetry = retry(
   { maxRetries: 2 },
 );
 
-// ===================== ৩. Mutation এ কখনো auto retry না =====================
-// like, report, payment এর মতো action দুইবার যেতে পারে, তাই mutation
-// সরাসরি চলবে। শুধু query (data আনা) retry হবে।
 const baseQuery: typeof baseQueryWithAuth = (args, api, extra) =>
   api.type === "mutation"
     ? baseQueryWithAuth(args, api, extra)
@@ -60,7 +60,7 @@ const baseQuery: typeof baseQueryWithAuth = (args, api, extra) =>
 export const baseApi = createApi({
   reducerPath: "baseApi",
   baseQuery,
-  refetchOnReconnect: true, // net ফিরলে পুরনো/failed query নিজে reload হবে
+  refetchOnReconnect: true,
   tagTypes: [
     "Post",
     "User",
@@ -80,6 +80,7 @@ export const baseApi = createApi({
     "Block",
     "Feed",
     "Interest",
+    "Session",
   ],
   endpoints: () => ({}),
 });

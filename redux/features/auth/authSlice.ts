@@ -4,6 +4,7 @@ import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 const initialState: AuthState = {
   user: null,
   isAuthenticated: false,
+  isReady: false, // login আছে কিনা যাচাই শেষ হয়েছে কি না
 };
 
 const authSlice = createSlice({
@@ -13,13 +14,18 @@ const authSlice = createSlice({
     setUser(state, action: PayloadAction<AuthUser>) {
       state.user = action.payload;
       state.isAuthenticated = true;
+      state.isReady = true;
     },
     clearUser(state) {
       state.user = null;
       state.isAuthenticated = false;
+      state.isReady = true;
+    },
+    setReady(state) {
+      state.isReady = true;
     },
   },
 });
 
-export const { setUser, clearUser } = authSlice.actions;
+export const { setUser, clearUser, setReady } = authSlice.actions;
 export default authSlice.reducer;

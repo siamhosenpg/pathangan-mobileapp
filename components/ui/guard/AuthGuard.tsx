@@ -1,31 +1,19 @@
-import { useGetMeQuery } from "@/redux/api/authApi";
 import { useAppSelector } from "@/redux/hooks";
-import { useRouter } from "expo-router";
-import { useEffect } from "react";
+import { Redirect } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
-  const { isLoading } = useGetMeQuery(undefined, {
-    refetchOnMountOrArgChange: true,
-  });
+  const { isAuthenticated, isReady } = useAppSelector((s) => s.auth);
 
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace("/(auth)/login");
-    }
-  }, [isLoading, isAuthenticated]);
-
-  if (isLoading) {
+  if (!isReady) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-950">
-        <ActivityIndicator size="large" color="#4F46E5" />
+      <View className="flex-1 items-center justify-center bg-background dark:bg-dark-background">
+        <ActivityIndicator size="large" color="#00914d" />
       </View>
     );
   }
 
-  if (!isAuthenticated) return null;
+  if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
 
   return <>{children}</>;
 }
