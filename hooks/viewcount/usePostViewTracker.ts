@@ -1,11 +1,31 @@
+import { useRecordImpressionsMutation } from "@/redux/api/impressionApi";
 import { useRecordViewMutation } from "@/redux/api/postApi";
-import { useCallback, useRef } from "react";
+import { useAppSelector } from "@/redux/hooks";
+import { useCallback, useEffect, useRef } from "react";
+
+const VIEW_MS = 3000;
+const DEEP_VIEW_MS = 15000;
 
 const sessionViewedPosts = new Set<string>();
+const sessionDeepViewedPosts = new Set<string>();
+
+type Timers = Record<string, ReturnType<typeof setTimeout>>;
+
+const clearHidden = (timers: Timers, visibleIds: Set<string>) => {
+  for (const postId of Object.keys(timers)) {
+    if (!visibleIds.has(postId)) {
+      clearTimeout(timers[postId]);
+      delete timers[postId];
+    }
+  }
+};
 
 const usePostViewTracker = () => {
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const viewTimers = useRef<Timers>({});
+  const deepTimers = useRef<Timers>({});
   const [recordView] = useRecordViewMutation();
+  const [recordImpressions] = useRecordImpressionsMutation();
+  const isLoggedIn = useAppSelector((state) => !!state.auth.user);
 
   const onViewableItemsChanged = useCallback(
     ({
@@ -17,54 +37,54 @@ const usePostViewTracker = () => {
         index: number | null;
       }>;
     }) => {
-      // ── currently visible post IDs ──
-      const visibleIds = new Set(
-        viewableItems.filter((v) => v.isViewable).map((v) => v.item._id),
-      );
+      const visible = viewableItems.filter((v) => v.isViewable);
+      const visibleIds = new Set(visible.map((v) => v.item._id));
 
-      // ── screen থেকে চলে যাওয়া posts এর timer cancel ──
-      // changed array এর উপর নির্ভর না করে
-      // timer আছে কিন্তু visible না — cancel করো
-      for (const postId of Object.keys(timers.current)) {
-        if (!visibleIds.has(postId)) {
-          clearTimeout(timers.current[postId]);
-          delete timers.current[postId];
-        }
-      }
+      clearHidden(viewTimers.current, visibleIds);
+      clearHidden(deepTimers.current, visibleIds);
 
-      // ── visible posts এ timer শুরু ──
-      viewableItems
-        .filter((item) => item.isViewable)
-        .forEach((item) => {
-          const postId = item.item._id;
-          const contentType = item.item.content?.type;
+      visible.forEach(({ item }) => {
+        const postId = item._id;
 
-          // video skip — আলাদা hook handle করে
-          if (contentType === "video") return;
+        // video আলাদা hook-এ
+        if (item.content?.type === "video") return;
 
-          // session এ already counted
-          if (sessionViewedPosts.has(postId)) return;
-
-          // timer already চলছে
-          if (timers.current[postId]) return;
-
-          // ── 3 সেকেন্ড পর view record ──
-          timers.current[postId] = setTimeout(() => {
+        if (!sessionViewedPosts.has(postId) && !viewTimers.current[postId]) {
+          viewTimers.current[postId] = setTimeout(() => {
             sessionViewedPosts.add(postId);
             recordView(postId)
               .unwrap()
               .catch(() => {});
-            delete timers.current[postId];
-          }, 3000);
-        });
+            delete viewTimers.current[postId];
+          }, VIEW_MS);
+        }
+
+        if (
+          isLoggedIn &&
+          !sessionDeepViewedPosts.has(postId) &&
+          !deepTimers.current[postId]
+        ) {
+          deepTimers.current[postId] = setTimeout(() => {
+            sessionDeepViewedPosts.add(postId);
+            recordImpressions({
+              items: [{ postId, dwellMs: DEEP_VIEW_MS }],
+            });
+            delete deepTimers.current[postId];
+          }, DEEP_VIEW_MS);
+        }
+      });
     },
-    [recordView],
+    [recordView, recordImpressions, isLoggedIn],
   );
 
   const clearAllTimers = useCallback(() => {
-    Object.values(timers.current).forEach(clearTimeout);
-    timers.current = {};
+    Object.values(viewTimers.current).forEach(clearTimeout);
+    Object.values(deepTimers.current).forEach(clearTimeout);
+    viewTimers.current = {};
+    deepTimers.current = {};
   }, []);
+
+  useEffect(() => clearAllTimers, [clearAllTimers]);
 
   return { onViewableItemsChanged, clearAllTimers };
 };

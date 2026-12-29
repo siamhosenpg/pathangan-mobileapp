@@ -1,4 +1,5 @@
 import AnimatedLogo from "@/components/ui/logo/AnimatedLogo";
+import { useRecordImpressionsMutation } from "@/redux/api/impressionApi";
 import { useRecordViewMutation } from "@/redux/api/postApi";
 import { toggleMute } from "@/redux/features/video/videoSlice";
 import type { RootState } from "@/redux/store";
@@ -38,7 +39,13 @@ const LONG_PRESS_DELAY = 250;
 // লোড এতক্ষণের বেশি লাগলে তবেই loader দেখাবে (ঝলকানি আটকাতে)
 const LOADER_SHOW_DELAY = 250;
 
+// view ও deep view-এর মাপ
+const VIEW_MS = 3000;
+const DEEP_VIEW_MS = 15000;
+const DEEP_VIEW_RATIO = 0.5;
+
 const sessionViewedVideoPosts = new Set<string>();
+const sessionDeepVideoPosts = new Set<string>();
 
 // ── Streaming buffer সেটিং ──
 // অল্প buffer জমলেই play শুরু হবে, বাকিটা চলতে চলতে নামবে
@@ -179,6 +186,7 @@ const PostVideo = ({
   const dispatch = useDispatch();
   const isMuted = useSelector((state: RootState) => state.video.isMuted);
   const isAutoPlay = useSelector((state: RootState) => state.video.isAutoPlay);
+  const isLoggedIn = useSelector((state: RootState) => !!state.auth.user);
   const appStateRef = useRef(AppState.currentState);
 
   const [is2x, setIs2x] = useState(false);
@@ -204,28 +212,20 @@ const PostVideo = ({
   fullScreenRef.current = fullScreenVisible;
 
   const [recordView] = useRecordViewMutation();
-  const viewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [recordImpressions] = useRecordImpressionsMutation();
 
+  // ── ৩ সেকেন্ড স্ক্রিনে থাকলে view ──
   useEffect(() => {
-    if (isVisible && !sessionViewedVideoPosts.has(postId)) {
-      viewTimerRef.current = setTimeout(() => {
-        sessionViewedVideoPosts.add(postId);
-        recordView(postId)
-          .unwrap()
-          .catch(() => {});
-      }, 3000);
-    } else {
-      if (viewTimerRef.current) {
-        clearTimeout(viewTimerRef.current);
-        viewTimerRef.current = null;
-      }
-    }
-    return () => {
-      if (viewTimerRef.current) {
-        clearTimeout(viewTimerRef.current);
-        viewTimerRef.current = null;
-      }
-    };
+    if (!isVisible || sessionViewedVideoPosts.has(postId)) return;
+
+    const timer = setTimeout(() => {
+      sessionViewedVideoPosts.add(postId);
+      recordView(postId)
+        .unwrap()
+        .catch(() => {});
+    }, VIEW_MS);
+
+    return () => clearTimeout(timer);
   }, [isVisible, postId, recordView]);
 
   // স্ক্রিনে আসার আগেই (near) লোড শুরু হবে
@@ -256,6 +256,36 @@ const PostVideo = ({
     } catch {}
   });
   playerRef.current = player;
+
+  // ── deep view: অর্ধেক ভিডিও বা ১৫ সেকেন্ড দেখলে ──
+  useEffect(() => {
+    if (!isVisible || !isAutoPlay || !isLoggedIn) return;
+    if (sessionDeepVideoPosts.has(postId)) return;
+
+    const send = (dwellMs: number, watchRatio: number) => {
+      if (sessionDeepVideoPosts.has(postId)) return;
+      sessionDeepVideoPosts.add(postId);
+      recordImpressions({ items: [{ postId, dwellMs, watchRatio }] });
+    };
+
+    let sub: { remove: () => void } | null = null;
+    try {
+      player.timeUpdateEventInterval = 1;
+      sub = player.addListener("timeUpdate", ({ currentTime }) => {
+        const duration = player.duration;
+        if (!duration || duration <= 0) return;
+        const ratio = currentTime / duration;
+        if (ratio >= DEEP_VIEW_RATIO) send(0, ratio);
+      });
+    } catch {}
+
+    const timer = setTimeout(() => send(DEEP_VIEW_MS, 0), DEEP_VIEW_MS);
+
+    return () => {
+      sub?.remove();
+      clearTimeout(timer);
+    };
+  }, [isVisible, isAutoPlay, isLoggedIn, player, postId, recordImpressions]);
 
   useEffect(() => {
     setFirstFrame(false);
@@ -448,6 +478,7 @@ const PostVideo = ({
         <VideoView
           key={viewKey}
           player={player}
+          surfaceType="textureView"
           style={{ width: SCREEN_WIDTH, height: videoHeight }}
           contentFit="cover"
           nativeControls={false}
@@ -479,7 +510,7 @@ const PostVideo = ({
                 <Text
                   style={{ color: "#fff", fontSize: 13, fontWeight: "500" }}
                 >
-                  ২× গতি
+                  2x Speed
                 </Text>
               </View>
             </View>

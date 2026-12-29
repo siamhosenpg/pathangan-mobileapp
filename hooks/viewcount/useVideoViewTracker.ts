@@ -1,42 +1,47 @@
+import { useRecordImpressionsMutation } from "@/redux/api/impressionApi";
 import { useRecordViewMutation } from "@/redux/api/postApi";
+import { useAppSelector } from "@/redux/hooks";
 import { useCallback, useEffect, useRef } from "react";
 
-// ── Session guard — video post আলাদা Set এ track ──
 const sessionViewedVideoPosts = new Set<string>();
+const sessionDeepVideoPosts = new Set<string>();
 
 const useVideoViewTracker = (postId: string) => {
-  const hasCountedRef = useRef(false);
   const [recordView] = useRecordViewMutation();
+  const [recordImpressions] = useRecordImpressionsMutation();
+  const isLoggedIn = useAppSelector((state) => !!state.auth.user);
 
-  // recordView কে ref এ রাখো — stale closure এড়াতে
+  // stale closure এড়াতে
   const recordViewRef = useRef(recordView);
+  const recordImpressionsRef = useRef(recordImpressions);
   useEffect(() => {
     recordViewRef.current = recordView;
-  }, [recordView]);
+    recordImpressionsRef.current = recordImpressions;
+  }, [recordView, recordImpressions]);
 
   const onProgressUpdate = useCallback(
     (currentTime: number, duration: number) => {
-      // Already counted হলে skip
-      if (hasCountedRef.current || sessionViewedVideoPosts.has(postId)) return;
-
-      // Duration এখনো load হয়নি বা 0
       if (!duration || duration <= 0) return;
+      const ratio = currentTime / duration;
 
-      // ── Duration এর 10% দেখা হয়েছে কিনা ──
-      const tenPercentThreshold = duration * 0.1;
-
-      if (currentTime >= tenPercentThreshold) {
-        hasCountedRef.current = true;
+      // ১০% দেখলে view
+      if (ratio >= 0.1 && !sessionViewedVideoPosts.has(postId)) {
         sessionViewedVideoPosts.add(postId);
-
-        // ref থেকে call — dependency loop নেই
         recordViewRef
           .current(postId)
           .unwrap()
           .catch(() => {});
       }
+
+      // অর্ধেক দেখলে deep view
+      if (isLoggedIn && ratio >= 0.5 && !sessionDeepVideoPosts.has(postId)) {
+        sessionDeepVideoPosts.add(postId);
+        recordImpressionsRef.current({
+          items: [{ postId, dwellMs: 0, watchRatio: ratio }],
+        });
+      }
     },
-    [postId], // ← শুধু postId, recordView নেই
+    [postId, isLoggedIn],
   );
 
   return { onProgressUpdate };

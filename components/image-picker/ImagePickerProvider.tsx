@@ -51,7 +51,6 @@ const COLUMNS = 3;
 const GAP = 2;
 const DEFAULT_MAX_WIDTH = 1600;
 const DEFAULT_COMPRESS = 0.8;
-const SAFE_IMAGE_EXT = /\.(jpe?g|png|webp)(\?.*)?$/i;
 
 type Ctx = {
   /** একটা ছবি বাছাই। aspect দিলে crop screen আসবে। cancel করলে null */
@@ -100,6 +99,7 @@ const getSize = (uri: string) =>
   );
 
 /** ছবি বড় হলে ছোট করে, আর HEIC/অচেনা format হলে JPEG করে */
+/** সব ছবিকে JPEG করে অ্যাপের cache-এ নতুন কপি বানায়, বড় হলে ছোটও করে */
 const finalize = async (
   uri: string,
   width: number,
@@ -107,18 +107,13 @@ const finalize = async (
   maxWidth: number,
   compress: number,
 ): Promise<PickedImage> => {
-  const needsConvert = !SAFE_IMAGE_EXT.test(uri);
-  const needsResize = width > maxWidth;
-  if (!needsConvert && !needsResize) return { uri, width, height };
-
   const r = await ImageManipulator.manipulateAsync(
     uri,
-    needsResize ? [{ resize: { width: maxWidth } }] : [],
+    width > maxWidth ? [{ resize: { width: maxWidth } }] : [],
     { compress, format: ImageManipulator.SaveFormat.JPEG },
   );
   return { uri: r.uri, width: r.width, height: r.height };
 };
-
 const resolveLocalUri = async (asset: MediaLibrary.Asset) => {
   if (Platform.OS === "ios") {
     const info = await MediaLibrary.getAssetInfoAsync(asset);
