@@ -1,3 +1,4 @@
+import { ReplyIcon } from "@/assets/icon";
 import { useBottomSheet } from "@/components/ui/bottom-sheet/BottomSheetProvider";
 import { useGetRepliesByCommentQuery } from "@/redux/api/commentsApi";
 import { useAppSelector } from "@/redux/hooks";
@@ -48,6 +49,7 @@ const CommentItem = ({
   const { open } = useBottomSheet();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
+  const secondaryIconColor = isDark ? "#9CA3AF" : "#6B7280";
   const currentUser = useAppSelector((state) => state.auth.user);
 
   const currentUserId = currentUser?.id || (currentUser as any)?._id;
@@ -147,7 +149,7 @@ const CommentItem = ({
             <Ionicons
               name="ellipsis-horizontal"
               size={18}
-              color={isDark ? "#9CA3AF" : "#6B7280"}
+              color={secondaryIconColor}
             />
           </TouchableOpacity>
         </View>
@@ -177,8 +179,15 @@ const CommentItem = ({
             <TouchableOpacity
               onPress={() => onReply(comment)}
               hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              className="flex-row items-center gap-1"
             >
-              <Text className="text-[11px] font-semibold text-accent">
+              <ReplyIcon
+                width={12}
+                height={12}
+                color={secondaryIconColor}
+                fill={secondaryIconColor}
+              />
+              <Text className="text-[11px] font-semibold text-text-secondary dark:text-dark-text-secondary">
                 {t("commentData.reply")}
               </Text>
             </TouchableOpacity>

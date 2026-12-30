@@ -23,6 +23,7 @@ export {
   default as QuestionIcon,
 } from "./icons/questionlite.svg";
 export { default as ShareIcon } from "./icons/redo.svg";
+export { default as ReplyIcon } from "./icons/reply.svg";
 export { default as SearchIcon } from "./icons/search.svg";
 export { default as TrashIcon } from "./icons/trash.svg";
 export { default as PeopleBoldIcon } from "./icons/users.svg";

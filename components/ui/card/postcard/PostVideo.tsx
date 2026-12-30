@@ -28,18 +28,14 @@ interface Props {
   postId: string;
 }
 
+type PlayerProps = Omit<Props, "isNearVisible"> & { height: number };
+
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const MAX_HEIGHT = 500;
 const MIN_HEIGHT = SCREEN_WIDTH * 0.5;
 const DEFAULT_HEIGHT = SCREEN_WIDTH * (9 / 16);
-
-// কতক্ষণ চেপে ধরলে ২x শুরু হবে (ms)
 const LONG_PRESS_DELAY = 250;
-
-// লোড এতক্ষণের বেশি লাগলে তবেই loader দেখাবে (ঝলকানি আটকাতে)
 const LOADER_SHOW_DELAY = 250;
-
-// view ও deep view-এর মাপ
 const VIEW_MS = 3000;
 const DEEP_VIEW_MS = 15000;
 const DEEP_VIEW_RATIO = 0.5;
@@ -47,18 +43,12 @@ const DEEP_VIEW_RATIO = 0.5;
 const sessionViewedVideoPosts = new Set<string>();
 const sessionDeepVideoPosts = new Set<string>();
 
-// ── Streaming buffer সেটিং ──
-// অল্প buffer জমলেই play শুরু হবে, বাকিটা চলতে চলতে নামবে
 const BUFFER_OPTIONS = {
-  // iOS + Android: সামনে কত সেকেন্ড আগে থেকে buffer রাখবে
   preferredForwardBufferDuration: 4,
-  // iOS: বেশি buffer জমার অপেক্ষা না করে সাথে সাথে চালু
   waitsToMinimizeStalling: false,
-  // Android: play শুরুর জন্য ন্যূনতম buffer (সেকেন্ড)
   minBufferForPlayback: 0.5,
 };
 
-// ───────────────────────── Loading overlay ─────────────────────────
 const VideoLoader = ({
   visible,
   cover,
@@ -77,7 +67,7 @@ const VideoLoader = ({
     }).start();
   }, [visible, opacity]);
 
-  const logoSize = cover ? 26 : 20;
+  const size = cover ? 56 : 44;
 
   return (
     <Animated.View
@@ -88,49 +78,40 @@ const VideoLoader = ({
           opacity,
           alignItems: "center",
           justifyContent: "center",
+          gap: 10,
           backgroundColor: cover ? "#0b0b0b" : "transparent",
         },
       ]}
     >
       <View
         style={{
+          width: size,
+          height: size,
+          borderRadius: 28,
+          backgroundColor: "rgba(255,255,255,0.12)",
+          borderWidth: 1,
+          borderColor: "rgba(255,255,255,0.15)",
           alignItems: "center",
           justifyContent: "center",
-          gap: 10,
         }}
       >
-        <View
+        <AnimatedLogo size={cover ? 26 : 20} active={visible} />
+      </View>
+      {cover && (
+        <Text
           style={{
-            width: cover ? 56 : 44,
-            height: cover ? 56 : 44,
-            borderRadius: 28,
-            backgroundColor: "rgba(255,255,255,0.12)",
-            borderWidth: 1,
-            borderColor: "rgba(255,255,255,0.15)",
-            alignItems: "center",
-            justifyContent: "center",
+            color: "rgba(255,255,255,0.75)",
+            fontSize: 12,
+            fontWeight: "600",
           }}
         >
-          {/* লোডার দেখা গেলেই animation চলবে, লুকালে থামবে */}
-          <AnimatedLogo size={logoSize} active={visible} />
-        </View>
-        {cover && (
-          <Text
-            style={{
-              color: "rgba(255,255,255,0.75)",
-              fontSize: 12,
-              fontWeight: "600",
-            }}
-          >
-            ভিডিও লোড হচ্ছে
-          </Text>
-        )}
-      </View>
+          ভিডিও লোড হচ্ছে
+        </Text>
+      )}
     </Animated.View>
   );
 };
 
-// ───────────────────────── Error overlay ─────────────────────────
 const VideoError = ({ onRetry }: { onRetry: () => void }) => (
   <View
     style={[
@@ -164,8 +145,6 @@ const VideoError = ({ onRetry }: { onRetry: () => void }) => (
         paddingVertical: 8,
         borderRadius: 999,
         backgroundColor: "rgba(255,255,255,0.15)",
-        borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.2)",
       }}
     >
       <Ionicons name="refresh" size={15} color="#fff" />
@@ -176,32 +155,27 @@ const VideoError = ({ onRetry }: { onRetry: () => void }) => (
   </View>
 );
 
-const PostVideo = ({
+const VideoPlayerView = ({
   uri,
   isVisible,
-  isNearVisible = false,
   videoMeta,
   postId,
-}: Props) => {
+  height,
+}: PlayerProps) => {
   const dispatch = useDispatch();
   const isMuted = useSelector((state: RootState) => state.video.isMuted);
   const isAutoPlay = useSelector((state: RootState) => state.video.isAutoPlay);
   const isLoggedIn = useSelector((state: RootState) => !!state.auth.user);
-  const appStateRef = useRef(AppState.currentState);
 
   const [is2x, setIs2x] = useState(false);
   const [fullScreenVisible, setFullScreenVisible] = useState(false);
-
-  // ফুলস্ক্রিন বন্ধ হলে VideoView আবার নতুন করে বসানোর জন্য
-  // (একই player দুই VideoView এ থাকলে ফিরে এসে feed এর view কালো থাকতে পারে)
+  const [fullScreenUsed, setFullScreenUsed] = useState(false);
   const [viewKey, setViewKey] = useState(0);
-
-  const [status, setStatus] = useState<string>("idle");
+  const [status, setStatus] = useState<string>("loading");
   const [firstFrame, setFirstFrame] = useState(false);
 
-  const playerRef = useRef<any>(null);
+  const appStateRef = useRef(AppState.currentState);
   const is2xActiveRef = useRef(false);
-
   const isVisibleRef = useRef(isVisible);
   isVisibleRef.current = isVisible;
   const isMutedRef = useRef(isMuted);
@@ -214,50 +188,29 @@ const PostVideo = ({
   const [recordView] = useRecordViewMutation();
   const [recordImpressions] = useRecordImpressionsMutation();
 
-  // ── ৩ সেকেন্ড স্ক্রিনে থাকলে view ──
+  const source = useMemo(() => getVideoSource(uri), [uri]);
+
+  const player = useVideoPlayer(source, (p) => {
+    p.loop = true;
+    p.muted = isMuted;
+    try {
+      (p as any).bufferOptions = BUFFER_OPTIONS;
+    } catch {}
+  });
+  const playerRef = useRef(player);
+  playerRef.current = player;
+
   useEffect(() => {
     if (!isVisible || sessionViewedVideoPosts.has(postId)) return;
-
     const timer = setTimeout(() => {
       sessionViewedVideoPosts.add(postId);
       recordView(postId)
         .unwrap()
         .catch(() => {});
     }, VIEW_MS);
-
     return () => clearTimeout(timer);
   }, [isVisible, postId, recordView]);
 
-  // স্ক্রিনে আসার আগেই (near) লোড শুরু হবে
-  const shouldLoad = isVisible || isNearVisible;
-
-  const videoHeight = useMemo(() => {
-    if (videoMeta?.width && videoMeta?.height) {
-      const aspectRatio = videoMeta.height / videoMeta.width;
-      const calculated = SCREEN_WIDTH * aspectRatio;
-      return Math.min(Math.max(calculated, MIN_HEIGHT), MAX_HEIGHT);
-    }
-    return DEFAULT_HEIGHT;
-  }, [videoMeta?.width, videoMeta?.height]);
-
-  // source memo করা, যাতে প্রতি render-এ player নতুন করে না বানায়
-  // HLS (.m3u8) হলে contentType: "hls", পুরনো MP4 হলে useCaching
-  const source = useMemo(
-    () => (shouldLoad ? getVideoSource(uri) : null),
-    [shouldLoad, uri],
-  );
-
-  const player = useVideoPlayer(source, (p) => {
-    p.loop = true;
-    p.muted = isMuted;
-    // streaming: অল্প buffer জমলেই play শুরু
-    try {
-      (p as any).bufferOptions = BUFFER_OPTIONS;
-    } catch {}
-  });
-  playerRef.current = player;
-
-  // ── deep view: অর্ধেক ভিডিও বা ১৫ সেকেন্ড দেখলে ──
   useEffect(() => {
     if (!isVisible || !isAutoPlay || !isLoggedIn) return;
     if (sessionDeepVideoPosts.has(postId)) return;
@@ -288,14 +241,6 @@ const PostVideo = ({
   }, [isVisible, isAutoPlay, isLoggedIn, player, postId, recordImpressions]);
 
   useEffect(() => {
-    setFirstFrame(false);
-    setStatus("loading");
-  }, [uri]);
-
-  // ── Status ট্র্যাক + Warm-up + error retry ──
-  useEffect(() => {
-    if (!shouldLoad) return;
-
     let warmed = false;
     let retried = false;
     let warmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -308,8 +253,6 @@ const PostVideo = ({
         if (!frameFallback) {
           frameFallback = setTimeout(() => setFirstFrame(true), 400);
         }
-
-        // ভিডিও এখন স্ক্রিনে দেখা যাচ্ছে: ready হওয়ার সাথে সাথেই play করো
         if (isVisibleRef.current) {
           if (isAutoPlayRef.current && !fullScreenRef.current) {
             try {
@@ -319,10 +262,8 @@ const PostVideo = ({
           }
           return;
         }
-
         if (warmed) return;
         warmed = true;
-
         try {
           player.muted = true;
           player.play();
@@ -341,7 +282,6 @@ const PostVideo = ({
         try {
           const p: any = player;
           const retrySource = getVideoSource(uri);
-
           if (p.replaceAsync) p.replaceAsync(retrySource).catch(() => {});
           else p.replace(retrySource);
           if (
@@ -365,23 +305,17 @@ const PostVideo = ({
       if (warmTimer) clearTimeout(warmTimer);
       if (frameFallback) clearTimeout(frameFallback);
     };
-  }, [player, shouldLoad, uri]);
+  }, [player, uri]);
 
   useEffect(() => {
     player.muted = isMuted;
   }, [isMuted, player]);
 
-  // ── Play / pause ──
-  // ফুলস্ক্রিন খোলা থাকলে player টা ফুলস্ক্রিনের হাতে, এখানে কিছু করা হবে না।
-  // বন্ধ হলে এই effect আবার চলে: দেখা যাচ্ছে হলে যেখানে ছিল সেখান থেকেই চলবে।
   useEffect(() => {
     if (fullScreenVisible) return;
     try {
-      if (!isVisible || !isAutoPlay) {
-        player.pause();
-      } else {
-        player.play();
-      }
+      if (!isVisible || !isAutoPlay) player.pause();
+      else player.play();
     } catch {}
   }, [isVisible, isAutoPlay, fullScreenVisible, player]);
 
@@ -389,9 +323,7 @@ const PostVideo = ({
     const subscription = AppState.addEventListener("change", (nextState) => {
       const prev = appStateRef.current;
       appStateRef.current = nextState;
-
       const p = playerRef.current;
-      if (!p) return;
 
       try {
         if (prev === "active" && nextState !== "active") {
@@ -410,8 +342,8 @@ const PostVideo = ({
     return () => subscription.remove();
   }, []);
 
-  // ── Tap → full screen (একই player, তাই timeline একই থাকবে) ──
   const openFullscreen = useCallback(() => {
+    setFullScreenUsed(true);
     setFullScreenVisible(true);
   }, []);
 
@@ -420,13 +352,10 @@ const PostVideo = ({
     setViewKey((k) => k + 1);
   }, []);
 
-  // ── চেপে ধরলে ২x ──
   const start2x = useCallback(() => {
-    const p = playerRef.current;
-    if (!p) return;
     is2xActiveRef.current = true;
     try {
-      p.playbackRate = 2;
+      playerRef.current.playbackRate = 2;
     } catch {}
     setIs2x(true);
   }, []);
@@ -440,30 +369,17 @@ const PostVideo = ({
     setIs2x(false);
   }, []);
 
-  // ── "আবার চেষ্টা" বাটন ──
   const handleRetry = useCallback(() => {
     setFirstFrame(false);
     setStatus("loading");
     try {
       const p: any = playerRef.current;
       const retrySource = getVideoSource(uri);
-
       if (p?.replaceAsync) p.replaceAsync(retrySource).catch(() => {});
       else p?.replace(retrySource);
       if (isVisibleRef.current && isAutoPlayRef.current) p?.play();
     } catch {}
   }, [uri]);
-
-  if (!shouldLoad) {
-    return (
-      <View
-        style={{ width: SCREEN_WIDTH, height: videoHeight }}
-        className="bg-black items-center justify-center"
-      >
-        <Ionicons name="play-circle-outline" size={48} color="#ffffff40" />
-      </View>
-    );
-  }
 
   const hasError = status === "error";
   const showCoverLoader = !firstFrame && !hasError;
@@ -472,14 +388,14 @@ const PostVideo = ({
   return (
     <>
       <View
-        style={{ width: SCREEN_WIDTH, height: videoHeight }}
+        style={{ width: SCREEN_WIDTH, height }}
         className="bg-black border-t border-b border-border dark:border-dark-border/50"
       >
         <VideoView
           key={viewKey}
           player={player}
           surfaceType="textureView"
-          style={{ width: SCREEN_WIDTH, height: videoHeight }}
+          style={{ width: SCREEN_WIDTH, height }}
           contentFit="cover"
           nativeControls={false}
           onFirstFrameRender={() => setFirstFrame(true)}
@@ -539,15 +455,42 @@ const PostVideo = ({
         </TouchableOpacity>
       </View>
 
-      {/* একই player পাঠানো হচ্ছে: নতুন করে লোড হবে না, timeline একই থাকবে */}
-      <VideoFullScreen
-        player={player}
-        visible={fullScreenVisible}
-        onClose={closeFullscreen}
-        videoMeta={videoMeta}
-      />
+      {fullScreenUsed && (
+        <VideoFullScreen
+          player={player}
+          visible={fullScreenVisible}
+          onClose={closeFullscreen}
+          videoMeta={videoMeta}
+        />
+      )}
     </>
   );
+};
+
+const PostVideo = ({ isNearVisible = false, ...props }: Props) => {
+  const { videoMeta, isVisible, postId } = props;
+
+  const height = useMemo(() => {
+    if (videoMeta?.width && videoMeta?.height) {
+      const h = SCREEN_WIDTH * (videoMeta.height / videoMeta.width);
+      return Math.min(Math.max(h, MIN_HEIGHT), MAX_HEIGHT);
+    }
+    return DEFAULT_HEIGHT;
+  }, [videoMeta?.width, videoMeta?.height]);
+
+  if (!isVisible && !isNearVisible) {
+    return (
+      <View
+        style={{ width: SCREEN_WIDTH, height }}
+        className="bg-black items-center justify-center"
+      >
+        <Ionicons name="play-circle-outline" size={48} color="#ffffff40" />
+      </View>
+    );
+  }
+
+  // key: cell recycle হলে আগের পোস্টের state থাকবে না
+  return <VideoPlayerView key={postId} {...props} height={height} />;
 };
 
 export default memo(PostVideo);

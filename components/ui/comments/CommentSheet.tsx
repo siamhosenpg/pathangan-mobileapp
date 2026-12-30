@@ -1,3 +1,4 @@
+import { CommentsIcon } from "@/assets/icon"; // আপনার icon export ফাইলের path দিন
 import { useSheetCloseGuard } from "@/components/ui/bottom-sheet/BottomSheetProvider";
 import {
   useCreateCommentMutation,
@@ -91,15 +92,9 @@ const CommentSkeletonList = () => (
 );
 
 // ===================== SMALL PIECES =====================
-const IconBubble = ({
-  name,
-  size = 30,
-}: {
-  name: keyof typeof Ionicons.glyphMap;
-  size?: number;
-}) => (
+const IconBubble = ({ children }: { children: React.ReactNode }) => (
   <View className="w-16 h-16 rounded-full bg-accent/10 items-center justify-center">
-    <Ionicons name={name} size={size} color={ACCENT} />
+    {children}
   </View>
 );
 
@@ -125,7 +120,9 @@ const EmptyComments = () => {
 
   return (
     <View className="flex-1 items-center justify-center gap-3 py-16 px-8">
-      <IconBubble name="chatbubble-ellipses-outline" />
+      <IconBubble>
+        <CommentsIcon width={30} height={30} color={ACCENT} fill={ACCENT} />
+      </IconBubble>
       <View className="items-center gap-1">
         <Text className="text-base font-semibold text-text dark:text-dark-text">
           {t("commentData.emptyTitle")}
@@ -149,7 +146,9 @@ const ErrorState = ({
 
   return (
     <View className="items-center justify-center py-16 px-8 gap-4">
-      <IconBubble name="cloud-offline-outline" />
+      <IconBubble>
+        <Ionicons name="cloud-offline-outline" size={30} color={ACCENT} />
+      </IconBubble>
       <View className="items-center gap-1">
         <Text className="text-base font-semibold text-text dark:text-dark-text">
           {t("commentData.errorTitle")}
@@ -390,22 +389,21 @@ const CommentSheet = ({ postId }: Props) => {
   return (
     <View className="flex-1 bg-background dark:bg-dark-background">
       {/* Header */}
-      <View className="px-4 py-3.5 ">
-        <View className="flex-row items-center justify-between">
+      {/* Header */}
+      {(data?.total ?? 0) > 0 && (
+        <View className="px-4 py-3.5">
           <View className="flex-row items-center gap-2">
             <Text className="text-base font-bold text-text dark:text-dark-text">
               {t("comments")}
             </Text>
-            {data?.total ? (
-              <View className="px-2 py-0.5 rounded-full bg-accent/10">
-                <Text className="text-xs font-semibold text-accent">
-                  {formatNumber(data.total)}
-                </Text>
-              </View>
-            ) : null}
+            <View className="px-2 py-0.5 rounded-full bg-background-secondary dark:bg-dark-background-secondary">
+              <Text className="text-xs font-semibold text-text-secondary dark:text-dark-text-secondary">
+                {formatNumber(data?.total ?? 0)}
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
+      )}
 
       {/* Content */}
       {isLoading ? (

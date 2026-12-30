@@ -1,32 +1,51 @@
+import TextFont from "@/components/ui/font/TextFont";
 import { toggleMute } from "@/redux/features/video/videoSlice";
 import type { RootState } from "@/redux/store";
 import { Ionicons } from "@expo/vector-icons";
-import { memo, ReactNode, useEffect, useRef } from "react";
+import {
+  createContext,
+  memo,
+  ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+} from "react";
+import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
   Animated,
-  Platform,
   Pressable,
-  StatusBar,
+  ScrollView,
   StyleSheet,
   Text,
   View,
   ViewStyle,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useDispatch, useSelector } from "react-redux";
+
+// Postcard থেকে post-এর title/text এখানে আসবে
+export const VideoCaptionContext = createContext<{
+  title?: string;
+  text?: string;
+}>({});
 
 interface Props {
   visible: boolean;
   isPlaying: boolean;
   isBuffering: boolean;
   isSeeking: boolean;
-  progress: number; // 0..1
-  buffered: number; // 0..1
+  progress: number;
+  buffered: number;
   currentTime: number;
   duration: number;
   isLandscape: boolean;
   containerW: number;
   containerH: number;
+  captionExpanded: boolean;
+  onToggleCaption: () => void;
+  onInteract: () => void;
   onPlayPause: () => void;
   onClose: () => void;
   onRotate: () => void;
@@ -35,44 +54,29 @@ interface Props {
   progressPanHandlers: any;
 }
 
-// ───────────── Layout হিসাব (parent ও এখান থেকে নেয়) ─────────────
-// landscape এ notch এড়াতে পাশে বেশি জায়গা
-const getSideMargin = (isLandscape: boolean) => (isLandscape ? 44 : 20);
+const getSideMargin = (isLandscape: boolean) => (isLandscape ? 44 : 16);
 
-// progress bar এর আসল track width: parent এই মান দিয়ে drag এর হিসাব করে
 export const getTrackWidth = (containerW: number, isLandscape: boolean) =>
   containerW - getSideMargin(isLandscape) * 2;
-
-const PORTRAIT_TOP =
-  Platform.OS === "ios" ? 54 : (StatusBar.currentHeight ?? 24) + 10;
-
-// উপরের সব গোল বাটনের একই সাইজ
-const TOP_BUTTON_SIZE = 44;
 
 const formatTime = (value: number) => {
   const seconds = Number.isFinite(value) && value > 0 ? value : 0;
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  const ss = s.toString().padStart(2, "0");
+  const ss = Math.floor(seconds % 60)
+    .toString()
+    .padStart(2, "0");
   if (h > 0) return `${h}:${m.toString().padStart(2, "0")}:${ss}`;
   return `${m}:${ss}`;
 };
 
-type IconName = React.ComponentProps<typeof Ionicons>["name"];
-
-// ───────────── Glass surface (blur ছাড়া: হালকা কালো + বর্ডার) ─────────────
 export const GlassView = ({
   style,
   radius = 20,
-  bgOpacity = 0.45,
-  borderOpacity = 0.18,
   children,
 }: {
   style?: ViewStyle;
   radius?: number;
-  bgOpacity?: number;
-  borderOpacity?: number;
   children?: ReactNode;
 }) => (
   <View
@@ -80,9 +84,9 @@ export const GlassView = ({
       {
         overflow: "hidden",
         borderRadius: radius,
-        borderWidth: 1,
-        borderColor: `rgba(255,255,255,${borderOpacity})`,
-        backgroundColor: `rgba(20,20,20,${bgOpacity})`,
+        backgroundColor: "rgba(18,18,20,0.55)",
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: "rgba(255,255,255,0.18)",
       },
       style,
     ]}
@@ -91,95 +95,34 @@ export const GlassView = ({
   </View>
 );
 
-// ───────────── Round glass বাটন ─────────────
-const GlassButton = ({
-  icon,
+const RoundButton = ({
   onPress,
-  size = TOP_BUTTON_SIZE,
-  iconSize = 21,
+  size = 42,
+  children,
 }: {
-  icon: IconName;
   onPress: () => void;
   size?: number;
-  iconSize?: number;
+  children: ReactNode;
 }) => (
-  <Pressable onPress={onPress} hitSlop={10}>
-    {({ pressed }) => (
-      <GlassView
-        radius={size / 2}
-        style={{
-          width: size,
-          height: size,
-          alignItems: "center",
-          justifyContent: "center",
-          transform: [{ scale: pressed ? 0.93 : 1 }],
-        }}
-      >
-        {pressed && (
-          <View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: "rgba(255,255,255,0.22)" },
-            ]}
-          />
-        )}
-        <Ionicons name={icon} size={iconSize} color="#fff" />
-      </GlassView>
-    )}
+  <Pressable
+    onPress={onPress}
+    hitSlop={8}
+    style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.9 : 1 }] })}
+  >
+    <GlassView
+      radius={size / 2}
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {children}
+    </GlassView>
   </Pressable>
 );
 
-// ───────────── 10 সেকেন্ড আগে/পরে বাটন ─────────────
-const SkipButton = ({
-  direction,
-  onPress,
-}: {
-  direction: "back" | "forward";
-  onPress: () => void;
-}) => (
-  <Pressable onPress={onPress} hitSlop={14}>
-    {({ pressed }) => (
-      <GlassView
-        radius={30}
-        style={{
-          width: 60,
-          height: 60,
-          alignItems: "center",
-          justifyContent: "center",
-          transform: [{ scale: pressed ? 0.93 : 1 }],
-        }}
-      >
-        {pressed && (
-          <View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: "rgba(255,255,255,0.22)" },
-            ]}
-          />
-        )}
-        <Ionicons
-          name={direction === "back" ? "play-back" : "play-forward"}
-          size={20}
-          color="#fff"
-        />
-        <Text
-          style={{
-            color: "#fff",
-            fontSize: 11,
-            fontWeight: "700",
-            marginTop: -1,
-          }}
-        >
-          10
-        </Text>
-      </GlassView>
-    )}
-  </Pressable>
-);
-
-// ───────────── হালকা scrim ─────────────
 const Scrim = ({
   position,
   height,
@@ -187,25 +130,108 @@ const Scrim = ({
   position: "top" | "bottom";
   height: number;
 }) => {
-  const steps = 8;
+  const isTop = position === "top";
   return (
     <View
       pointerEvents="none"
       style={{ position: "absolute", left: 0, right: 0, [position]: 0, height }}
     >
-      {Array.from({ length: steps }).map((_, i) => {
-        const t = position === "top" ? 1 - i / steps : (i + 1) / steps;
-        const opacity = (position === "top" ? 0.4 : 0.55) * Math.pow(t, 1.6);
-        return (
-          <View
-            key={i}
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={`scrim-${position}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#000" stopOpacity={isTop ? 0.65 : 0} />
+            <Stop
+              offset="0.5"
+              stopColor="#000"
+              stopOpacity={isTop ? 0.25 : 0.4}
+            />
+            <Stop offset="1" stopColor="#000" stopOpacity={isTop ? 0 : 0.85} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#scrim-${position})`} />
+      </Svg>
+    </View>
+  );
+};
+
+const Caption = ({
+  expanded,
+  onToggle,
+  maxHeight,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  maxHeight: number;
+}) => {
+  const { title, text } = useContext(VideoCaptionContext);
+  const { t } = useTranslation();
+
+  if (!title && !text) return null;
+
+  const isLong =
+    (title?.length ?? 0) > 80 ||
+    (text?.length ?? 0) > 90 ||
+    !!text?.includes("\n");
+
+  const body = (
+    <>
+      {!!title && (
+        <TextFont
+          numberOfLines={expanded ? undefined : 2}
+          style={{
+            color: "#fff",
+            fontSize: 14,
+            lineHeight: 21,
+            fontWeight: "700",
+          }}
+        >
+          {title}
+        </TextFont>
+      )}
+      {!!text && (
+        <TextFont
+          numberOfLines={expanded ? undefined : 2}
+          style={{
+            color: "rgba(255,255,255,0.88)",
+            fontSize: 14,
+            lineHeight: 21,
+            fontWeight: "500",
+            marginTop: title ? 4 : 0,
+          }}
+        >
+          {text}
+        </TextFont>
+      )}
+    </>
+  );
+
+  return (
+    <View style={{ marginBottom: 10 }}>
+      {expanded ? (
+        <ScrollView style={{ maxHeight }} showsVerticalScrollIndicator>
+          {body}
+        </ScrollView>
+      ) : (
+        <Pressable onPress={isLong ? onToggle : undefined}>{body}</Pressable>
+      )}
+
+      {isLong && (
+        <Pressable
+          onPress={onToggle}
+          hitSlop={8}
+          style={{ alignSelf: "flex-start", paddingTop: 4 }}
+        >
+          <Text
             style={{
-              height: height / steps,
-              backgroundColor: `rgba(0,0,0,${opacity.toFixed(3)})`,
+              color: "rgba(255,255,255,0.6)",
+              fontSize: 13,
+              fontWeight: "700",
             }}
-          />
-        );
-      })}
+          >
+            {expanded ? t("showLess") : t("readMore")}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 };
@@ -222,6 +248,9 @@ const VideoControls = ({
   isLandscape,
   containerW,
   containerH,
+  captionExpanded,
+  onToggleCaption,
+  onInteract,
   onPlayPause,
   onClose,
   onRotate,
@@ -230,28 +259,23 @@ const VideoControls = ({
   progressPanHandlers,
 }: Props) => {
   const dispatch = useDispatch();
+  const insets = useSafeAreaInsets();
   const isMuted = useSelector((state: RootState) => state.video.isMuted);
 
-  // fade in / out
   const opacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(opacity, {
       toValue: visible ? 1 : 0,
-      duration: visible ? 180 : 220,
+      duration: 200,
       useNativeDriver: true,
     }).start();
   }, [visible, opacity]);
 
-  const sideMargin = getSideMargin(isLandscape);
-  const paddingTop = isLandscape ? 16 : PORTRAIT_TOP;
-  const bottomOffset = isLandscape ? 16 : 36;
-
-  // modern slim bar: সাধারণ সময়ে চিকন, drag করলে মোটা ও thumb বড়
-  const trackHeight = isSeeking ? 8 : 4;
-  const thumbSize = isSeeking ? 20 : 12;
-
-  const safeProgress = Math.min(Math.max(progress, 0), 1);
-  const safeBuffered = Math.min(Math.max(buffered, 0), 1);
+  const side = getSideMargin(isLandscape);
+  const trackHeight = isSeeking ? 7 : 3;
+  const thumb = isSeeking ? 18 : 12;
+  const percent = Math.min(Math.max(progress, 0), 1) * 100;
+  const bufferedPercent = Math.min(Math.max(buffered, 0), 1) * 100;
 
   return (
     <Animated.View
@@ -265,142 +289,90 @@ const VideoControls = ({
         opacity,
       }}
     >
-      <Scrim position="top" height={isLandscape ? 80 : 130} />
-      <Scrim position="bottom" height={isLandscape ? 130 : 200} />
-
-      {/* ── Top bar ── */}
-      <View
-        pointerEvents="box-none"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          paddingTop,
-          paddingHorizontal: sideMargin,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <GlassButton icon="chevron-down" iconSize={24} onPress={onClose} />
-
-        {/* rotate আর mute: আলাদা আলাদা গোল বাটন, বাম বাটনের সমান সাইজ */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <GlassButton
-            icon={
-              isLandscape ? "phone-portrait-outline" : "phone-landscape-outline"
-            }
-            onPress={onRotate}
-          />
-          <GlassButton
-            icon={isMuted ? "volume-mute" : "volume-high"}
-            onPress={() => dispatch(toggleMute())}
-          />
-        </View>
-      </View>
-
-      {/* ── Center controls ── */}
-      <View
-        pointerEvents="box-none"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 30,
-          },
-        ]}
-      >
-        <SkipButton direction="back" onPress={onSeekBackward} />
-
-        <Pressable onPress={onPlayPause} hitSlop={8}>
-          {({ pressed }) => (
-            <GlassView
-              radius={44}
-              bgOpacity={0.55}
-              borderOpacity={0.35}
-              style={{
-                width: 88,
-                height: 88,
-                alignItems: "center",
-                justifyContent: "center",
-                transform: [{ scale: pressed ? 0.94 : 1 }],
-              }}
-            >
-              {pressed && (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: "rgba(255,255,255,0.22)" },
-                  ]}
-                />
-              )}
-              {isBuffering ? (
-                <ActivityIndicator size="large" color="#fff" />
-              ) : (
-                <Ionicons
-                  name={isPlaying ? "pause" : "play"}
-                  size={40}
-                  color="#fff"
-                  style={{ marginLeft: isPlaying ? 0 : 4 }}
-                />
-              )}
-            </GlassView>
-          )}
-        </Pressable>
-
-        <SkipButton direction="forward" onPress={onSeekForward} />
-      </View>
-
-      {/* ── Bottom: কার্ড ছাড়া clean progress bar ── */}
-      <View
-        pointerEvents="box-none"
-        style={{
-          position: "absolute",
-          left: sideMargin,
-          right: sideMargin,
-          bottom: bottomOffset,
-        }}
-      >
-        {/* সময়: বামে এখনকার, ডানে মোট */}
+      {captionExpanded && (
         <View
           pointerEvents="none"
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 2,
-          }}
-        >
-          <Text
-            style={{
-              color: "#fff",
-              fontSize: isSeeking ? 17 : 14,
-              fontWeight: "700",
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {formatTime(currentTime)}
-          </Text>
-          <Text
-            style={{
-              color: "rgba(255,255,255,0.7)",
-              fontSize: 14,
-              fontWeight: "500",
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {formatTime(duration)}
-          </Text>
-        </View>
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: "rgba(0,0,0,0.45)" },
+          ]}
+        />
+      )}
+      <Scrim position="top" height={isLandscape ? 90 : 140} />
+      <Scrim
+        position="bottom"
+        height={containerH * (isLandscape ? 0.65 : 0.45)}
+      />
 
-        {/* Progress bar touch area: ভেতরের সব child এ pointerEvents none,
-            যাতে locationX সবসময় এই view এর সাপেক্ষে আসে */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          top: isLandscape ? 14 : Math.max(insets.top, 24) + 8,
+          left: side,
+        }}
+      >
+        <RoundButton onPress={onClose}>
+          <Ionicons name="chevron-down" size={24} color="#fff" />
+        </RoundButton>
+      </View>
+
+      {!captionExpanded && (
         <View
-          style={{ height: 40, justifyContent: "center" }}
+          pointerEvents="box-none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 36,
+            },
+          ]}
+        >
+          <RoundButton size={52} onPress={onSeekBackward}>
+            <Ionicons name="play-back" size={22} color="#fff" />
+          </RoundButton>
+
+          <RoundButton size={76} onPress={onPlayPause}>
+            {isBuffering ? (
+              <ActivityIndicator size="large" color="#fff" />
+            ) : (
+              <Ionicons
+                name={isPlaying ? "pause" : "play"}
+                size={36}
+                color="#fff"
+                style={{ marginLeft: isPlaying ? 0 : 4 }}
+              />
+            )}
+          </RoundButton>
+
+          <RoundButton size={52} onPress={onSeekForward}>
+            <Ionicons name="play-forward" size={22} color="#fff" />
+          </RoundButton>
+        </View>
+      )}
+
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          left: side,
+          right: side,
+          bottom: isLandscape ? 10 : Math.max(insets.bottom, 12) + 8,
+        }}
+      >
+        {!isSeeking && (
+          <Caption
+            expanded={captionExpanded}
+            onToggle={onToggleCaption}
+            maxHeight={containerH * (isLandscape ? 0.45 : 0.4)}
+          />
+        )}
+
+        {/* ভেতরের সব child-এ pointerEvents none, যাতে locationX ঠিক থাকে */}
+        <View
+          style={{ height: 32, justifyContent: "center" }}
           {...progressPanHandlers}
         >
           <View
@@ -408,52 +380,88 @@ const VideoControls = ({
             style={{
               height: trackHeight,
               borderRadius: trackHeight,
-              backgroundColor: "rgba(255,255,255,0.25)",
-              justifyContent: "center",
+              backgroundColor: "rgba(255,255,255,0.22)",
             }}
           >
-            {/* buffered */}
             <View
               style={{
                 position: "absolute",
-                left: 0,
                 top: 0,
                 bottom: 0,
-                width: `${safeBuffered * 100}%`,
+                width: `${bufferedPercent}%`,
                 borderRadius: trackHeight,
-                backgroundColor: "rgba(255,255,255,0.4)",
+                backgroundColor: "rgba(255,255,255,0.35)",
               }}
             />
-            {/* played */}
             <View
               style={{
                 position: "absolute",
-                left: 0,
                 top: 0,
                 bottom: 0,
-                width: `${safeProgress * 100}%`,
+                width: `${percent}%`,
                 borderRadius: trackHeight,
-                backgroundColor: "#fff",
+                backgroundColor: "#00b863",
               }}
             />
-            {/* thumb */}
             <View
               style={{
                 position: "absolute",
-                left: `${safeProgress * 100}%`,
-                top: (trackHeight - thumbSize) / 2,
-                width: thumbSize,
-                height: thumbSize,
-                marginLeft: -thumbSize / 2,
-                borderRadius: thumbSize / 2,
+                left: `${percent}%`,
+                top: (trackHeight - thumb) / 2,
+                width: thumb,
+                height: thumb,
+                marginLeft: -thumb / 2,
+                borderRadius: thumb / 2,
                 backgroundColor: "#fff",
-                elevation: 6,
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.45,
-                shadowRadius: 4,
+                elevation: 4,
               }}
             />
+          </View>
+        </View>
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Text
+            style={{
+              color: "#fff",
+              fontSize: isSeeking ? 17 : 13,
+              fontWeight: "700",
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {formatTime(currentTime)}
+            <Text style={{ color: "rgba(255,255,255,0.55)" }}>
+              {"  /  "}
+              {formatTime(duration)}
+            </Text>
+          </Text>
+
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <RoundButton
+              size={38}
+              onPress={() => {
+                dispatch(toggleMute());
+                onInteract();
+              }}
+            >
+              <Ionicons
+                name={isMuted ? "volume-mute" : "volume-high"}
+                size={18}
+                color="#fff"
+              />
+            </RoundButton>
+            <RoundButton size={38} onPress={onRotate}>
+              <Ionicons
+                name={isLandscape ? "contract" : "expand"}
+                size={18}
+                color="#fff"
+              />
+            </RoundButton>
           </View>
         </View>
       </View>
