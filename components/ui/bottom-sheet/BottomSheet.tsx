@@ -1,3 +1,4 @@
+import { getBottomSafe } from "@/utils/safeArea";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -27,7 +28,7 @@ const DISMISS_VELOCITY = 800;
 const MAX_SHEET_RATIO = 0.85; // স্ক্রিনের সর্বোচ্চ ৮৫% পর্যন্ত
 const TOP_GAP = 16; // safe area top এর পরে বাড়তি জায়গা
 const HANDLE_AREA = 34; // mt-3(12) + h-1.5(6) + mb-2(8) + pb-2(8)
-const BOTTOM_PADDING = 16; // safe area bottom এর সাথে যোগ হবে
+const BOTTOM_PADDING = 16;
 
 interface Props {
   visible: boolean;
@@ -155,9 +156,13 @@ const BottomSheet = ({
   const isEmpty =
     !children || (Array.isArray(children) && children.length === 0);
 
-  // keyboard খোলা থাকলে নিচের safe area লাগে না, তাই তখন ছোট padding
-  const bottomPadding =
-    keyboardHeight > 0 ? BOTTOM_PADDING : insets.bottom + BOTTOM_PADDING;
+  // keyboard খোলা থাকলে safe area লাগে না।
+  // iOS এ শুধু home indicator এর ছোট জায়গা, Android এ আগের মতোই
+  const closedPadding =
+    Platform.OS === "ios"
+      ? getBottomSafe(insets.bottom)
+      : insets.bottom + BOTTOM_PADDING;
+  const bottomPadding = keyboardHeight > 0 ? BOTTOM_PADDING : closedPadding;
 
   // Sheet এর সর্বোচ্চ দৃশ্যমান height: স্ক্রিনের ৮৫%,
   // আর keyboard + status bar এর জায়গা বাদ দিয়ে
@@ -182,17 +187,11 @@ const BottomSheet = ({
         />
       </Pressable>
 
-      {/* 
-        Sheet — এখন স্ক্রিনের একদম নিচ পর্যন্ত নামানো।
-        আগে marginBottom দিয়ে উপরে তোলা হতো, তাতে নিচে ফাঁক তৈরি হতো।
-        এখন keyboard এর উচ্চতা paddingBottom এ যোগ হয়েছে, তাই
-        keyboard এর পেছনের অংশ sheet এর নিজের রঙেই (সাদা/ডার্ক) ভরা থাকে।
-      */}
+      {/* Sheet একদম নিচ পর্যন্ত, keyboard এর উচ্চতা paddingBottom এ */}
       <Animated.View
         style={[
           sheetStyle,
           {
-            // padding সহ মোট height, তাই keyboardHeight যোগ করা হয়েছে
             maxHeight: maxSheetHeight + keyboardHeight,
             minHeight: isEmpty
               ? SCREEN_HEIGHT * 0.3 + keyboardHeight

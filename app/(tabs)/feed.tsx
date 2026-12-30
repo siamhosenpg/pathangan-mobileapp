@@ -29,16 +29,19 @@ export default function FeedScreen() {
   };
 
   return (
-    <View
-      className="flex-1 bg-background dark:bg-dark-background"
-      style={{ paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background dark:bg-dark-background">
       <CollapsibleLayout
         collapsible={collapsible}
         header={
-          <Header
-            bottom={<FeedTabs active={tab} onChange={handleChangeTab} />}
-          />
+          // status bar এর জায়গা header এর অংশ, তাই header এর সাথেই উঠে যাবে
+          <View
+            className="bg-background dark:bg-dark-background"
+            style={{ paddingTop: insets.top }}
+          >
+            <Header
+              bottom={<FeedTabs active={tab} onChange={handleChangeTab} />}
+            />
+          </View>
         }
       >
         {/* দুটোই mounted থাকে, scroll অবস্থান হারায় না */}

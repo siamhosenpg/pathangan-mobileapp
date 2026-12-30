@@ -1,28 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNetInfo } from "@react-native-community/netinfo";
-import { useSegments } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// (tabs)/_layout.tsx এ tabBarStyle.height = 70 + insets.bottom।
-// tab bar এর উচ্চতা বদলালে এখানেও একই সংখ্যা বদলাতে হবে।
-const TAB_BAR_BASE_HEIGHT = 70;
-const GAP_ABOVE = 10; // tab bar এর সাথে banner এর ফাঁক
 const ONLINE_VISIBLE_MS = 2500; // "আবার অনলাইনে" কতক্ষণ দেখাবে
+const OFFLINE_COLOR = "#B91C1C";
+const ONLINE_COLOR = "#009439";
+
+interface Props {
+  /** tab bar এর উচ্চতা, banner ঠিক এর উপরে লেগে থাকবে */
+  bottomOffset: number;
+}
 
 /**
- * Internet না থাকলে tab bar এর ঠিক উপরে ভাসমান কার্ড দেখায়।
- * tab bar ঢাকে না, আর tap এর ভেতর দিয়ে চলে যায় (pointerEvents none)।
- * Root layout এ একবার বসালেই সব screen এ কাজ করবে।
+ * Internet না থাকলে tab bar এর সাথে লাগানো full width strip দেখায়।
+ * pointerEvents none, তাই পেছনের tap আটকায় না।
  */
-const NetworkBanner = () => {
+const NetworkBanner = ({ bottomOffset }: Props) => {
   const { t } = useTranslation();
   const { isConnected, isInternetReachable } = useNetInfo();
-  const insets = useSafeAreaInsets();
-  const segments = useSegments();
 
   const [showBackOnline, setShowBackOnline] = useState(false);
   const wasOffline = useRef(false);
@@ -30,7 +28,6 @@ const NetworkBanner = () => {
   // শুরুতে null থাকে, তাই শুধু স্পষ্টভাবে false হলে offline ধরি
   const isOffline = isConnected === false || isInternetReachable === false;
 
-  // offline থেকে ফিরলে অল্প সময়ের জন্য "আবার অনলাইনে" দেখাই
   useEffect(() => {
     if (isOffline) {
       wasOffline.current = true;
@@ -49,68 +46,73 @@ const NetworkBanner = () => {
     }
   }, [isOffline]);
 
-  if (!isOffline && !showBackOnline) return null;
-
-  // tab bar আছে কি না: (tabs) group এর ভেতরে থাকলে tab bar সবসময় থাকে
-  const isInTabs = (segments as string[])[0] === "(tabs)";
-  const bottomOffset =
-    (isInTabs ? TAB_BAR_BASE_HEIGHT + insets.bottom : insets.bottom) +
-    GAP_ABOVE;
-
+  const visible = isOffline || showBackOnline;
   const online = !isOffline;
 
   return (
     <View
       pointerEvents="none"
-      style={{
-        position: "absolute",
-        left: 0,
-        right: 0,
-        bottom: bottomOffset,
-        zIndex: 1000,
-        paddingHorizontal: 16,
-      }}
+      style={[styles.wrapper, { bottom: bottomOffset }]}
     >
-      <Animated.View
-        key={online ? "online" : "offline"}
-        entering={FadeInDown.duration(260)}
-        exiting={FadeOutDown.duration(200)}
-        className="flex-row items-center gap-3 px-3.5 py-3 rounded-2xl border border-border dark:border-dark-border bg-background-secondary dark:bg-dark-background-secondary"
-        style={{
-          shadowColor: "#000",
-          shadowOpacity: 0.15,
-          shadowRadius: 12,
-          shadowOffset: { width: 0, height: 4 },
-          elevation: 8,
-        }}
-      >
-        <View
-          className={`w-9 h-9 rounded-full items-center justify-center ${
-            online ? "bg-accent/15" : "bg-red-500/15"
-          }`}
+      {visible && (
+        <Animated.View
+          entering={FadeInDown.duration(220)}
+          exiting={FadeOutDown.duration(180)}
+          style={[
+            styles.strip,
+            { backgroundColor: online ? ONLINE_COLOR : OFFLINE_COLOR },
+          ]}
         >
           <Ionicons
             name={online ? "wifi" : "cloud-offline-outline"}
             size={18}
-            color={online ? "#00914d" : "#EF4444"}
+            color="#fff"
           />
-        </View>
-
-        <View className="flex-1">
-          <Text className="text-sm font-bold text-text dark:text-dark-text">
-            {online
-              ? t("networkBanner.onlineTitle")
-              : t("networkBanner.offlineTitle")}
-          </Text>
-          <Text className="text-xs mt-0.5 text-text-secondary dark:text-dark-text-secondary">
-            {online
-              ? t("networkBanner.onlineHint")
-              : t("networkBanner.offlineHint")}
-          </Text>
-        </View>
-      </Animated.View>
+          <View style={styles.textBox}>
+            <Text style={styles.title}>
+              {online
+                ? t("networkBanner.onlineTitle")
+                : t("networkBanner.offlineTitle")}
+            </Text>
+            <Text style={styles.hint} numberOfLines={1}>
+              {online
+                ? t("networkBanner.onlineHint")
+                : t("networkBanner.offlineHint")}
+            </Text>
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  wrapper: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    zIndex: 50,
+  },
+  strip: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+  },
+  textBox: {
+    flex: 1,
+  },
+  title: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  hint: {
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 11,
+  },
+});
 
 export default NetworkBanner;

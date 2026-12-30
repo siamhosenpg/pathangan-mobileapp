@@ -40,10 +40,12 @@ import {
   SheetBoldIcon,
   SheetIcon,
 } from "@/assets/icon";
+import NetworkBanner from "@/components/error/NetworkBanner";
 import { DrawerContext } from "@/components/layout/menu/DrawerContext";
 import { MenuDrawerContent } from "@/components/layout/menu/MenuDrawerContent";
 import TermsGate from "@/components/layout/terms/TermsGate";
 import AuthGuard from "@/components/ui/guard/AuthGuard";
+import { getTabBarBottom, TAB_BAR_CONTENT_HEIGHT } from "@/utils/safeArea";
 import { useTranslation } from "react-i18next";
 
 const { width: SCREEN_W } = Dimensions.get("window");
@@ -100,94 +102,100 @@ const TabsNavigator = memo(function TabsNavigator() {
   const insets = useSafeAreaInsets();
 
   const bg = isDark ? "#0f0f0f" : "#ffffff";
+  const bottomSafe = getTabBarBottom(insets.bottom);
+  const tabBarHeight = TAB_BAR_CONTENT_HEIGHT + bottomSafe;
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarShowLabel: true,
-        tabBarActiveTintColor: isDark ? "#22c55e" : "#009439",
-        tabBarInactiveTintColor: isDark ? "#fff" : "#222",
-        tabBarStyle: {
-          backgroundColor: bg,
-          borderTopWidth: 1,
-          borderTopColor: isDark ? "#2e2e2e" : "#e7e7e7",
-          elevation: 0,
-          shadowOpacity: 0,
-          height: 70 + insets.bottom,
-          paddingBottom: insets.bottom,
-          paddingHorizontal: 10,
-        },
-        tabBarItemStyle: {
-          alignItems: "center",
-          justifyContent: "center",
-        },
-        tabBarIconStyle: { marginTop: 8 },
-        tabBarLabelStyle: {
-          fontSize: 9,
-          fontWeight: "700",
-          marginBottom: 0,
-          marginTop: 4,
-          textTransform: "capitalize",
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="feed"
-        options={{
-          tabBarButton: HapticTabButton,
-          title: t("community"),
-          tabBarIcon: ({ color, focused }) => {
-            const Icon = focused ? HomeBoldIcon : HomeIcon;
-            return <Icon width={24} height={24} color={color} />;
+    <View style={styles.tabsWrapper}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarShowLabel: true,
+          tabBarActiveTintColor: isDark ? "#22c55e" : "#009439",
+          tabBarInactiveTintColor: isDark ? "#fff" : "#222",
+          tabBarStyle: {
+            backgroundColor: bg,
+            borderTopWidth: 1,
+            borderTopColor: isDark ? "#2e2e2e" : "#e7e7e7",
+            elevation: 0,
+            shadowOpacity: 0,
+            height: tabBarHeight,
+            paddingBottom: bottomSafe,
+            paddingHorizontal: 10,
+          },
+          tabBarItemStyle: {
+            alignItems: "center",
+            justifyContent: "center",
+          },
+          tabBarIconStyle: { marginTop: Platform.OS === "ios" ? 4 : 8 },
+          tabBarLabelStyle: {
+            fontSize: 9,
+            fontWeight: "700",
+            marginBottom: 0,
+            marginTop: 4,
+            textTransform: "capitalize",
           },
         }}
-      />
-      <Tabs.Screen
-        name="question"
-        options={{
-          tabBarButton: HapticTabButton,
-          title: t("questions"),
-          tabBarIcon: ({ color, focused }) => {
-            const Icon = focused ? QuestionBoldIcon : QuestionIcon;
-            return <Icon width={24} height={24} color={color} />;
-          },
-        }}
-      />
-      <Tabs.Screen
-        name="search"
-        options={{
-          tabBarButton: HapticTabButton,
-          title: t("search"),
-          tabBarIcon: ({ color }) => (
-            <SearchIcon width={24} height={24} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen name="courses" options={{ href: null }} />
-      <Tabs.Screen
-        name="people"
-        options={{
-          tabBarButton: HapticTabButton,
-          title: t("people"),
-          tabBarIcon: ({ color, focused }) => {
-            const Icon = focused ? PeopleBoldIcon : PeopleIcon;
-            return <Icon width={24} height={24} color={color} />;
-          },
-        }}
-      />
-      <Tabs.Screen
-        name="handouts"
-        options={{
-          tabBarButton: HapticTabButton,
-          title: t("handouts"),
-          tabBarIcon: ({ color, focused }) => {
-            const Icon = focused ? SheetBoldIcon : SheetIcon;
-            return <Icon width={24} height={24} color={color} />;
-          },
-        }}
-      />
-    </Tabs>
+      >
+        <Tabs.Screen
+          name="feed"
+          options={{
+            tabBarButton: HapticTabButton,
+            title: t("community"),
+            tabBarIcon: ({ color, focused }) => {
+              const Icon = focused ? HomeBoldIcon : HomeIcon;
+              return <Icon width={24} height={24} color={color} />;
+            },
+          }}
+        />
+        <Tabs.Screen
+          name="question"
+          options={{
+            tabBarButton: HapticTabButton,
+            title: t("questions"),
+            tabBarIcon: ({ color, focused }) => {
+              const Icon = focused ? QuestionBoldIcon : QuestionIcon;
+              return <Icon width={24} height={24} color={color} />;
+            },
+          }}
+        />
+        <Tabs.Screen
+          name="search"
+          options={{
+            tabBarButton: HapticTabButton,
+            title: t("search"),
+            tabBarIcon: ({ color }) => (
+              <SearchIcon width={24} height={24} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen name="courses" options={{ href: null }} />
+        <Tabs.Screen
+          name="people"
+          options={{
+            tabBarButton: HapticTabButton,
+            title: t("people"),
+            tabBarIcon: ({ color, focused }) => {
+              const Icon = focused ? PeopleBoldIcon : PeopleIcon;
+              return <Icon width={24} height={24} color={color} />;
+            },
+          }}
+        />
+        <Tabs.Screen
+          name="handouts"
+          options={{
+            tabBarButton: HapticTabButton,
+            title: t("handouts"),
+            tabBarIcon: ({ color, focused }) => {
+              const Icon = focused ? SheetBoldIcon : SheetIcon;
+              return <Icon width={24} height={24} color={color} />;
+            },
+          }}
+        />
+      </Tabs>
+
+      <NetworkBanner bottomOffset={tabBarHeight} />
+    </View>
   );
 });
 
@@ -377,6 +385,9 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   root: {
+    flex: 1,
+  },
+  tabsWrapper: {
     flex: 1,
   },
   menu: {

@@ -1,3 +1,4 @@
+import { TimeBackwardIcon, TimeForwardIcon } from "@/assets/icon";
 import { Ionicons } from "@expo/vector-icons";
 import * as ScreenOrientation from "expo-screen-orientation";
 import type { VideoPlayer } from "expo-video";
@@ -6,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   GestureResponderEvent,
   Modal,
   PanResponder,
@@ -30,6 +32,10 @@ const DOUBLE_TAP_MS = 260;
 const LONG_PRESS_MS = 350;
 const CONTROLS_HIDE_MS = 3500;
 const SEEK_RELEASE_DELAY = 250;
+const SEEK_GUARD_MS = 1500; // seek এর পর এই সময়ের pause কে user এর pause ধরব না
+const RESUME_RETRIES = [150, 450, 1000];
+const SPINNER_DELAY = 350; // এর কম সময়ের buffering এ spinner দেখাবে না
+const PAUSE_SYNC_DELAY = 800;
 
 const clamp = (v: number, min: number, max: number) =>
   Math.min(Math.max(v, min), max);
@@ -49,6 +55,7 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
   const isLandscape = SCREEN_W > SCREEN_H;
 
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [isSeeking, setIsSeeking] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -64,6 +71,13 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
 
   const playerRef = useRef<any>(player);
   playerRef.current = player;
+
+  // user কী চায়: true = চলবে, false = pause থাকবে
+  const wantsPlayRef = useRef(true);
+  const guardUntilRef = useRef(0);
+  const pendingSeekRef = useRef<{ time: number; until: number } | null>(null);
+  const resumeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pauseSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const durationRef = useRef(0);
   const isSeekingRef = useRef(false);
@@ -95,13 +109,60 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
     }
   }, []);
 
+  const clearPlaybackTimers = useCallback(() => {
+    resumeTimers.current.forEach(clearTimeout);
+    resumeTimers.current = [];
+    if (pauseSyncTimer.current) {
+      clearTimeout(pauseSyncTimer.current);
+      pauseSyncTimer.current = null;
+    }
+  }, []);
+
+  // player কে user এর চাওয়া অবস্থায় রাখে
+  const enforcePlayState = useCallback(() => {
+    const p = playerRef.current;
+    if (!p || !visibleRef.current) return;
+    try {
+      if (wantsPlayRef.current) {
+        if (!p.playing) p.play();
+      } else if (p.playing) {
+        p.pause();
+      }
+    } catch {}
+  }, []);
+
+  const seekTo = useCallback(
+    (time: number) => {
+      const p = playerRef.current;
+      const dur = durationRef.current;
+      if (!p || dur <= 0) return;
+
+      // একদম শেষে গেলে loop হয়ে যায়, তাই একটু আগে থামি
+      const next = clamp(time, 0, Math.max(dur - 0.25, 0));
+      const until = Date.now() + SEEK_GUARD_MS;
+
+      guardUntilRef.current = until;
+      pendingSeekRef.current = { time: next, until };
+      p.currentTime = next;
+      setCurrentTime(next);
+      setProgress(next / dur);
+
+      clearPlaybackTimers();
+      enforcePlayState();
+      resumeTimers.current = RESUME_RETRIES.map((ms) =>
+        setTimeout(enforcePlayState, ms),
+      );
+    },
+    [clearPlaybackTimers, enforcePlayState],
+  );
+
   const showAndScheduleHide = useCallback(() => {
     clearControlsTimer();
     setShowControls(true);
     controlsTimer.current = setTimeout(() => {
-      // লেখা পড়ার সময় controls লুকাবে না
+      // pause থাকলে বা লেখা পড়ার সময় controls লুকাবে না
       if (
-        playerRef.current?.playing &&
+        wantsPlayRef.current &&
         !isSeekingRef.current &&
         !captionExpandedRef.current
       ) {
@@ -125,28 +186,65 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
       }
       setIs2x(false);
       is2xActiveRef.current = false;
+      pendingSeekRef.current = null;
       setSeekHint(null);
       setShowControls(true);
       setCaptionExpanded(false);
       captionExpandedRef.current = false;
       clearControlsTimer();
+      clearPlaybackTimers();
       return;
     }
 
     wasVisibleRef.current = true;
     lockPortrait();
 
+    wantsPlayRef.current = true;
+    guardUntilRef.current = Date.now() + SEEK_GUARD_MS;
+    setIsPlaying(true);
+    setIsLoading(player.status === "loading");
     try {
       player.play();
     } catch {}
-    setIsPlaying(!!player.playing);
-    setIsBuffering(player.status === "loading");
 
     const playingSub = player.addListener("playingChange", (e: any) => {
-      setIsPlaying(!!e.isPlaying);
+      if (pauseSyncTimer.current) {
+        clearTimeout(pauseSyncTimer.current);
+        pauseSyncTimer.current = null;
+      }
+
+      if (e.isPlaying) {
+        if (!wantsPlayRef.current) enforcePlayState();
+        return;
+      }
+      if (!wantsPlayRef.current) return;
+
+      if (Date.now() < guardUntilRef.current) {
+        resumeTimers.current.push(setTimeout(enforcePlayState, 80));
+        return;
+      }
+
+      // বাইরের কোনো কারণে সত্যিই pause হলে button ঠিক করে দিই
+      if (player.status !== "readyToPlay") return;
+      pauseSyncTimer.current = setTimeout(() => {
+        if (player.playing || player.status !== "readyToPlay") return;
+        wantsPlayRef.current = false;
+        setIsPlaying(false);
+        setShowControls(true);
+      }, PAUSE_SYNC_DELAY);
     });
+
     const statusSub = player.addListener("statusChange", (e: any) => {
-      setIsBuffering(e.status === "loading");
+      setIsLoading(e.status === "loading");
+      if (e.status === "readyToPlay") enforcePlayState();
+    });
+
+    const appSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      wantsPlayRef.current = false;
+      setIsPlaying(false);
+      setShowControls(true);
+      enforcePlayState();
     });
 
     showAndScheduleHide();
@@ -154,9 +252,28 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
     return () => {
       playingSub.remove();
       statusSub.remove();
+      appSub.remove();
       clearControlsTimer();
+      clearPlaybackTimers();
     };
-  }, [visible, player, showAndScheduleHide, clearControlsTimer]);
+  }, [
+    visible,
+    player,
+    showAndScheduleHide,
+    clearControlsTimer,
+    clearPlaybackTimers,
+    enforcePlayState,
+  ]);
+
+  // অল্প সময়ের buffering এ spinner ঝলকাবে না
+  useEffect(() => {
+    if (!isLoading) {
+      setIsBuffering(false);
+      return;
+    }
+    const timer = setTimeout(() => setIsBuffering(true), SPINNER_DELAY);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   useEffect(() => {
     if (!visible || !showControls) return;
@@ -165,8 +282,18 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
       if (isSeekingRef.current) return;
       const rawDur = player.duration ?? 0;
       const dur = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 0;
-      const cur = Math.max(player.currentTime ?? 0, 0);
+      let cur = Math.max(player.currentTime ?? 0, 0);
       const buf = Math.max((player as any).bufferedPosition ?? 0, 0);
+
+      // player নতুন জায়গায় না পৌঁছানো পর্যন্ত bar পেছনে লাফাবে না
+      const pending = pendingSeekRef.current;
+      if (pending) {
+        if (Math.abs(cur - pending.time) < 1.5 || Date.now() > pending.until) {
+          pendingSeekRef.current = null;
+        } else {
+          cur = pending.time;
+        }
+      }
 
       durationRef.current = dur;
       setDuration(dur);
@@ -185,31 +312,37 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
       [controlsTimer, singleTapTimer, seekReleaseTimer].forEach((ref) => {
         if (ref.current) clearTimeout(ref.current);
       });
+      clearPlaybackTimers();
       if (visibleRef.current) lockPortrait();
     };
-  }, []);
+  }, [clearPlaybackTimers]);
 
   const handlePlayPause = () => {
-    const p = playerRef.current;
-    if (!p) return;
-    if (p.playing) {
-      p.pause();
+    const next = !wantsPlayRef.current;
+    wantsPlayRef.current = next;
+    guardUntilRef.current = next ? Date.now() + SEEK_GUARD_MS : 0;
+    setIsPlaying(next);
+    clearPlaybackTimers();
+    enforcePlayState();
+
+    if (next) {
+      showAndScheduleHide();
+    } else {
       clearControlsTimer();
       setShowControls(true);
-    } else {
-      p.play();
-      showAndScheduleHide();
     }
   };
 
   const seekBy = (delta: number) => {
     const p = playerRef.current;
-    const dur = durationRef.current;
-    if (!p || dur === 0) return;
-    const next = clamp((p.currentTime ?? 0) + delta, 0, dur);
-    p.currentTime = next;
-    setCurrentTime(next);
-    setProgress(next / dur);
+    if (!p) return;
+    // পরপর কয়েকবার চাপলে আগের target এর সাথে যোগ হবে
+    const pending = pendingSeekRef.current;
+    const base =
+      pending && Date.now() < pending.until
+        ? pending.time
+        : (p.currentTime ?? 0);
+    seekTo(base + delta);
   };
 
   const handleSeek = (delta: number) => {
@@ -224,6 +357,7 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
   };
 
   const handleClose = () => {
+    clearPlaybackTimers();
     try {
       if (playerRef.current) playerRef.current.playbackRate = 1;
     } catch {}
@@ -288,7 +422,8 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
 
   const start2x = () => {
     const p = playerRef.current;
-    if (!p) return;
+    // pause থাকলে long press এ video চালু হবে না
+    if (!p || !wantsPlayRef.current) return;
     is2xActiveRef.current = true;
     try {
       p.playbackRate = 2;
@@ -312,10 +447,8 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
   }, []);
 
   const finishScrub = useCallback(() => {
-    const p = playerRef.current;
-    const dur = durationRef.current;
-    if (p && dur > 0 && scrubRatioRef.current != null) {
-      p.currentTime = scrubRatioRef.current * dur;
+    if (scrubRatioRef.current != null) {
+      seekTo(scrubRatioRef.current * durationRef.current);
     }
     scrubRatioRef.current = null;
     setIsSeeking(false);
@@ -327,7 +460,7 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
     }, SEEK_RELEASE_DELAY);
 
     showAndScheduleHide();
-  }, [showAndScheduleHide]);
+  }, [seekTo, showAndScheduleHide]);
 
   const progressPanResponder = useRef(
     PanResponder.create({
@@ -415,14 +548,24 @@ const VideoFullScreen = ({ player, visible, onClose }: Props) => {
                   alignItems: "center",
                   paddingHorizontal: 20,
                   paddingVertical: 14,
-                  gap: 2,
+                  gap: 4,
                 }}
               >
-                <Ionicons
-                  name={seekHint === "left" ? "play-back" : "play-forward"}
-                  size={26}
-                  color="#fff"
-                />
+                {seekHint === "left" ? (
+                  <TimeBackwardIcon
+                    width={28}
+                    height={28}
+                    color="#fff"
+                    fill="#fff"
+                  />
+                ) : (
+                  <TimeForwardIcon
+                    width={28}
+                    height={28}
+                    color="#fff"
+                    fill="#fff"
+                  />
+                )}
                 <Text
                   style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}
                 >

@@ -1,3 +1,9 @@
+import {
+  PauseIcon,
+  PlayIcon,
+  TimeBackwardIcon,
+  TimeForwardIcon,
+} from "@/assets/icon";
 import TextFont from "@/components/ui/font/TextFont";
 import { toggleMute } from "@/redux/features/video/videoSlice";
 import type { RootState } from "@/redux/store";
@@ -331,24 +337,23 @@ const VideoControls = ({
           ]}
         >
           <RoundButton size={52} onPress={onSeekBackward}>
-            <Ionicons name="play-back" size={22} color="#fff" />
+            <TimeBackwardIcon width={22} height={22} color="#fff" fill="#fff" />
           </RoundButton>
 
           <RoundButton size={76} onPress={onPlayPause}>
             {isBuffering ? (
               <ActivityIndicator size="large" color="#fff" />
+            ) : isPlaying ? (
+              <PauseIcon width={30} height={30} color="#fff" fill="#fff" />
             ) : (
-              <Ionicons
-                name={isPlaying ? "pause" : "play"}
-                size={36}
-                color="#fff"
-                style={{ marginLeft: isPlaying ? 0 : 4 }}
-              />
+              <View style={{ marginLeft: 3 }}>
+                <PlayIcon width={30} height={30} color="#fff" fill="#fff" />
+              </View>
             )}
           </RoundButton>
 
           <RoundButton size={52} onPress={onSeekForward}>
-            <Ionicons name="play-forward" size={22} color="#fff" />
+            <TimeForwardIcon width={22} height={22} color="#fff" fill="#fff" />
           </RoundButton>
         </View>
       )}

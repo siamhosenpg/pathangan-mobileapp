@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import GreenMark from "../badges/GreenMark";
 import TimeAgo from "../datetime/TimeAgo";
+import TextFont from "../font/TextFont";
 import CommentMenuSheet from "./CommentMenuSheet";
 
 const REPLIES_PAGE_SIZE = 5;
@@ -128,16 +129,16 @@ const CommentItem = ({
         {/* নাম + ৩ ডট */}
         <View className="flex-row items-center justify-between">
           <View className="flex-1 flex-row items-center gap-1 pr-2">
-            <Text
+            <TextFont
               className={`text-sm font-semibold flex-shrink ${
                 isDeletedUser
-                  ? "text-text-tertiary dark:text-dark-text-tertiary "
+                  ? "text-text-tertiary dark:text-dark-text-tertiary"
                   : "text-text dark:text-dark-text"
               }`}
               numberOfLines={1}
             >
               {userName}
-            </Text>
+            </TextFont>
             {!isDeletedUser && <GreenMark mark={userVerified} size={14} />}
           </View>
 
@@ -155,12 +156,14 @@ const CommentItem = ({
         </View>
 
         {/* Text */}
-        <Text className="text-base  font-medium text-text pb-1 dark:text-dark-text leading-relaxed">
+        <TextFont className="text-base font-medium text-text dark:text-dark-text pb-1 leading-6">
           {mentionName && (
-            <Text className="text-accent font-semibold">@{mentionName} </Text>
+            <TextFont className="text-accent font-semibold">
+              {`@${mentionName} `}
+            </TextFont>
           )}
           {comment.text}
-        </Text>
+        </TextFont>
 
         {/* Meta row */}
         <View className="flex-row items-center gap-4">

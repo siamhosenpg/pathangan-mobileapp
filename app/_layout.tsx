@@ -1,6 +1,5 @@
 import "@/utils/patchText";
 
-import NetworkBanner from "@/components/error/NetworkBanner";
 import { ImagePickerProvider } from "@/components/image-picker/ImagePickerProvider";
 import AuthInitializer from "@/components/ui/AuthInitializer";
 import { BottomSheetProvider } from "@/components/ui/bottom-sheet/BottomSheetProvider";
@@ -73,7 +72,6 @@ export default function RootLayout() {
                 <Stack.Screen name="(pages)" />
                 <Stack.Screen name="user/[username]" />
               </Stack>
-              <NetworkBanner />
             </BottomSheetProvider>
           </GestureHandlerRootView>
         </ImagePickerProvider>

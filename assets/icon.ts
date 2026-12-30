@@ -17,6 +17,8 @@ export { default as HomeIcon } from "./icons/houselite.svg";
 export { default as SheetIcon } from "./icons/journal.svg";
 export { default as SheetBoldIcon } from "./icons/journalbold.svg";
 export { default as LockIcon } from "./icons/lock.svg";
+export { default as PauseIcon } from "./icons/pause.svg";
+export { default as PlayIcon } from "./icons/play.svg";
 export { default as QuestionBoldIcon } from "./icons/question.svg";
 export {
   default as AnswerIcon,
@@ -25,6 +27,8 @@ export {
 export { default as ShareIcon } from "./icons/redo.svg";
 export { default as ReplyIcon } from "./icons/reply.svg";
 export { default as SearchIcon } from "./icons/search.svg";
+export { default as TimeBackwardIcon } from "./icons/time-backward.svg";
+export { default as TimeForwardIcon } from "./icons/time-forward-ten.svg";
 export { default as TrashIcon } from "./icons/trash.svg";
 export { default as PeopleBoldIcon } from "./icons/users.svg";
 export { default as PeopleIcon } from "./icons/userslite.svg";
