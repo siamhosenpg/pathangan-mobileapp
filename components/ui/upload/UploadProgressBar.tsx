@@ -7,12 +7,14 @@ import { useDispatch, useSelector } from "react-redux";
 
 const UploadProgressBar = () => {
   const dispatch = useDispatch();
-  const { progress, status } = useSelector((state: RootState) => state.upload);
+  const { progress, status, error } = useSelector(
+    (state: RootState) => state.upload,
+  );
 
   const widthAnim = useRef(new Animated.Value(0)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
-  // fade out করে তারপর state reset করে (done-এর timer আর close বাটন দুটোই এটা ব্যবহার করে)
+  // fade out করে তারপর state reset করে
   const hide = useCallback(() => {
     Animated.timing(opacityAnim, {
       toValue: 0,
@@ -65,7 +67,6 @@ const UploadProgressBar = () => {
         <View className="flex-row items-center justify-between mb-2">
           <View className="flex-row items-center gap-2 flex-1">
             {isError ? (
-              // error হলে বাম পাশে close বাটন
               <TouchableOpacity
                 onPress={hide}
                 hitSlop={10}
@@ -135,6 +136,13 @@ const UploadProgressBar = () => {
             ফিড ব্রাউজ করতে পারেন, আপলোড চলতে থাকবে
           </Text>
         )}
+
+        {/* Error এর কারণ (চেপে ধরে copy করা যাবে) */}
+        {isError && error ? (
+          <Text selectable className="text-red-500 text-xs mt-1.5">
+            {error}
+          </Text>
+        ) : null}
       </View>
     </Animated.View>
   );

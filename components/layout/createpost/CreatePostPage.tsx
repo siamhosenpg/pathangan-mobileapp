@@ -70,15 +70,11 @@ const SAFE_IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp"];
 
 /* ─────────── Video compress settings ─────────── */
 const MB = 1024 * 1024;
-// ৮MB এর ছোট ভিডিও compress করার দরকার নেই
 const SKIP_COMPRESS_BELOW = 8 * MB;
-// সার্ভার limit (backend এর multer limit এর সাথে মিলিয়ে রাখো)
 const MAX_UPLOAD_BYTES = 60 * MB;
-// compress করা ভিডিওর সর্বোচ্চ টার্গেট সাইজ (লম্বা ভিডিওর জন্য bitrate কমবে)
 const TARGET_MAX_BYTES = 45 * MB;
-const TARGET_BITRATE = 2_000_000; // 2 Mbps (30fps আর 60fps দুটোতেই ভালো)
-const MIN_BITRATE = 500_000; // এর নিচে কোয়ালিটি খুব খারাপ হয়ে যায়
-// longer side সর্বোচ্চ 1280px, মানে 720p (পোর্ট্রেটে 720x1280)
+const TARGET_BITRATE = 2_000_000;
+const MIN_BITRATE = 500_000;
 const VIDEO_MAX_SIZE = 1280;
 
 type VideoInfo = { duration?: number; fileSize?: number };
@@ -103,7 +99,6 @@ const compressVideo = async (
     return { uri, temp: false };
   }
 
-  // duration অনুযায়ী bitrate ঠিক করি, যাতে ফাইল TARGET_MAX_BYTES এর বেশি না হয়
   const seconds = info?.duration ? info.duration / 1000 : 0;
   let bitrate = TARGET_BITRATE;
   if (seconds > 0) {
@@ -133,7 +128,6 @@ const compressVideo = async (
 
   const temp = output !== uri;
 
-  // compress এর পরেও বড় থাকলে আপলোড করে লাভ নেই
   try {
     const size = new File(output).size;
     if (__DEV__) {
@@ -164,7 +158,6 @@ export default function CreatePostPage() {
 
   const [activeType, setActiveType] = useState<PostType>("post");
   const [privacy, setPrivacy] = useState<Privacy>("public");
-  // error er key rakhi, render e translate kori (language bodlale o thik thake)
   const [errorKey, setErrorKey] = useState<ErrorKey | "">("");
 
   const [title, setTitle] = useState("");
@@ -174,33 +167,25 @@ export default function CreatePostPage() {
   const [questionText, setQuestionText] = useState("");
   const [questionTags, setQuestionTags] = useState("");
 
-  // Reset e barbe. Form er `key` hisebe use hoy, tai form remount hoye
-  // vitorer local state / uncontrolled input o clear hoy.
   const [formKey, setFormKey] = useState(0);
 
   const [createPost] = useCreatePostMutation();
   const [createQuestion] = useCreateQuestionPostMutation();
 
-  // Submit er somoy back popup skip korar jonno
   const allowLeaveRef = useRef(false);
-  // Double tap atkanor jonno (state na, tai kokhono atke thake na)
   const submitLockRef = useRef(false);
-  // ভিডিওর duration/fileSize রাখি (uri দিয়ে), compress এর সময় লাগবে
   const videoInfoRef = useRef<Record<string, VideoInfo>>({});
 
-  // page-এ ঢুকলেই গ্যালারি background-এ load শুরু
   useEffect(() => {
     preload();
   }, [preload]);
 
   /* ─────────── Keyboard scroll ─────────── */
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  // ফর্মের ভেতরের ফিল্ডের y, ফর্ম কন্টেইনারের সাপেক্ষে
   const fieldYRef = useRef<Record<PostFieldKey, number>>({
     title: 0,
     text: 0,
   });
-  // ScrollView-এর ভেতরে ফর্ম কন্টেইনারের নিজের y
   const formOffsetYRef = useRef(0);
   const focusedFieldRef = useRef<PostFieldKey | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -222,10 +207,8 @@ export default function CreatePostPage() {
   const handleFieldFocus = useCallback(
     (key: PostFieldKey) => {
       focusedFieldRef.current = key;
-      // আগে বাড়তি প্যাডিং বসাই, তারপর স্ক্রল করি
       setIsInputFocused(true);
       scrollToField(key, 150);
-      // কিবোর্ড পুরো খোলার পর আরেকবার ঠিক করে নিই
       scrollToField(key, 400);
     },
     [scrollToField],
@@ -239,7 +222,6 @@ export default function CreatePostPage() {
   }, []);
 
   const handleTextContentSizeChange = useCallback(() => {
-    // লিখতে লিখতে লাইন বাড়লে আবার ঠিক জায়গায় স্ক্রল করি
     if (focusedFieldRef.current === "text") {
       scrollToField("text", 50);
     }
@@ -252,8 +234,7 @@ export default function CreatePostPage() {
     questionText.trim().length > 0 ||
     questionTags.trim().length > 0;
 
-  /* ─────────── Live validation (বাটন চালু/বন্ধ) ─────────── */
-  // নিয়ম পুরো পূরণ হলে null, নইলে কোন নিয়ম ভাঙছে তার key
+  /* ─────────── Live validation ─────────── */
   const validationError = useMemo<PostValidationError | null>(
     () =>
       activeType === "post"
@@ -262,16 +243,13 @@ export default function CreatePostPage() {
     [activeType, title, text, questionText],
   );
 
-  // নিয়ম পূরণ হলেই বাটন চালু
   const canSubmit = validationError === null;
 
-  // কিছু লেখা শুরু হয়েছে কিনা (শুরুতেই লাল/ধূসর হিন্ট দেখাব না)
   const hasTyped =
     activeType === "post"
       ? title.trim().length > 0 || text.trim().length > 0
       : questionText.trim().length > 0;
 
-  // বাটন বন্ধ থাকলে কারণটা ছোট করে দেখাই
   const liveHint =
     hasTyped && validationError
       ? t(`postData.${validationError}`, {
@@ -291,10 +269,9 @@ export default function CreatePostPage() {
     setErrorKey("");
     setIsInputFocused(false);
     focusedFieldRef.current = null;
-    setFormKey((k) => k + 1); // form remount, input clear
+    setFormKey((k) => k + 1);
   }, []);
 
-  /* ─────────── Screen focus hole flag reset ─────────── */
   useFocusEffect(
     useCallback(() => {
       allowLeaveRef.current = false;
@@ -323,15 +300,8 @@ export default function CreatePostPage() {
   }, [navigation, hasUnsavedChanges, t]);
 
   /* ─────────── Media ─────────── */
-  /*
-   * নিয়ম (picker নিজেও এগুলো মানে):
-   * - ছবি: একসাথে একাধিক (সর্বোচ্চ MAX_MEDIA)
-   * - ভিডিও: শুধু ১টা
-   * - ছবি আর ভিডিও একসাথে দেওয়া যাবে না
-   */
   const pickMedia = async () => {
     try {
-      // ইতোমধ্যে ভিডিও থাকলে আর কিছু যোগ করা যাবে না
       if (media.some((m) => m.type === "video")) {
         setErrorKey("errSingleVideo");
         return;
@@ -343,7 +313,6 @@ export default function CreatePostPage() {
         return;
       }
 
-      // আগে ছবি বাছা থাকলে শুধু ছবিই দেখাবে, খালি থাকলে দুটোই
       const hasExistingImages = media.length > 0;
 
       const assets = await openMediaPicker({
@@ -357,13 +326,11 @@ export default function CreatePostPage() {
       const pickedVideo = assets.find((a) => a.type === "video");
 
       if (pickedVideo) {
-        // ভিডিও + ছবি একসাথে
         if (assets.length > 1 || media.length > 0) {
           setErrorKey("errMixedMedia");
           return;
         }
 
-        // ভিডিওর duration আর size মনে রাখি (duration মিলিসেকেন্ডে)
         videoInfoRef.current[pickedVideo.uri] = {
           duration: pickedVideo.duration,
           fileSize: pickedVideo.fileSize,
@@ -371,7 +338,7 @@ export default function CreatePostPage() {
       }
 
       const picked: MediaItem[] = assets
-        .filter((a) => !media.some((m) => m.uri === a.uri)) // duplicate bad
+        .filter((a) => !media.some((m) => m.uri === a.uri))
         .map((a) => ({
           uri: a.uri,
           type: a.type,
@@ -381,7 +348,6 @@ export default function CreatePostPage() {
 
       if (picked.length === 0) return;
 
-      // ager media'r sathe notun gulo jog hobe
       const merged = [...media, ...picked];
 
       setErrorKey("");
@@ -394,7 +360,6 @@ export default function CreatePostPage() {
   const buildFormData = (items: MediaItem[], formData: FormData) => {
     items.forEach((m, i) => {
       const ext = getExtension(m.uri, m.type === "video" ? "video" : "image");
-      // Original name (IMG_1234.HEIC) na diye safe name
       const fileName = `upload-${Date.now()}-${i}.${ext}`;
       const file = new File(m.uri);
       formData.append("media", file, fileName);
@@ -406,7 +371,6 @@ export default function CreatePostPage() {
     if (submitLockRef.current) return;
     setErrorKey("");
 
-    // বাটন বন্ধ থাকলে এখানে আসার কথা না, তবু নিরাপত্তার জন্য আবার যাচাই
     const guardError =
       activeType === "post"
         ? validateNormalPost({ title, text })
@@ -414,14 +378,12 @@ export default function CreatePostPage() {
 
     if (guardError) {
       setErrorKey(guardError);
-      // error বার্তা উপরে থাকে, তাই উপরে স্ক্রল করে দেখাই
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
     submitLockRef.current = true;
 
-    // 1) Form er value gulo copy kore rakhi (reset er por lagbe)
     const payload = {
       type: activeType,
       title: title.trim(),
@@ -435,19 +397,15 @@ export default function CreatePostPage() {
       privacy,
     };
 
-    // 2) Form puro clear (state + form remount)
     resetForm();
 
-    // 3) Popup na dekhiye feed e jao
     allowLeaveRef.current = true;
     router.replace("/(tabs)/feed" as any);
 
-    // Screen mounted thakle porer bar back popup abar kaj korar jonno
     setTimeout(() => {
       allowLeaveRef.current = false;
     }, 600);
 
-    // 4) Background upload (payload theke, state theke na)
     dispatch(startUpload());
 
     const isPost = payload.type === "post";
@@ -457,7 +415,6 @@ export default function CreatePostPage() {
     const hasVideo = videoItems.length > 0;
     const hasMedia = isPost && payload.media.length > 0;
 
-    // ভিডিও থাকলে প্রথম ৫০% compress এর জন্য, বাকিটা আপলোডের জন্য
     const COMPRESS_SHARE = hasVideo ? 50 : 0;
 
     let lastReported = 0;
@@ -469,16 +426,17 @@ export default function CreatePostPage() {
       }
     };
 
-    // আমাদের বানানো compressed ফাইলের তালিকা, শেষে ডিলিট করব
     const tempUris: string[] = [];
     let interval: ReturnType<typeof setInterval> | undefined;
+    // কোন ধাপে fail হলো সেটা জানার জন্য
+    let stage = "প্রস্তুতি";
 
     try {
       if (isPost) {
-        // ── ধাপ ১: ভিডিও compress (সত্যিকারের progress) ──
         let mediaToUpload = payload.media;
 
         if (hasVideo) {
+          stage = "ভিডিও কম্প্রেস";
           const processed: MediaItem[] = [];
           let videoIndex = 0;
 
@@ -500,7 +458,6 @@ export default function CreatePostPage() {
           report(COMPRESS_SHARE);
         }
 
-        // ── ধাপ ২: আপলোড (progress আনুমানিক) ──
         let fakeProgress = Math.max(lastReported, COMPRESS_SHARE);
         const increment = hasMedia ? 0.8 : 8;
         const cap = hasMedia ? 95 : 85;
@@ -513,6 +470,7 @@ export default function CreatePostPage() {
           }
         }, 200);
 
+        stage = "আপলোড";
         const formData = new FormData();
         if (payload.title) formData.append("title", payload.title);
         formData.append("text", payload.text);
@@ -520,6 +478,7 @@ export default function CreatePostPage() {
         buildFormData(mediaToUpload, formData);
         await createPost(formData).unwrap();
       } else {
+        stage = "আপলোড";
         let fakeProgress = 0;
         interval = setInterval(() => {
           fakeProgress += 8;
@@ -543,10 +502,13 @@ export default function CreatePostPage() {
     } catch (err: any) {
       if (interval) clearInterval(interval);
       console.log("UPLOAD ERROR:", JSON.stringify(err, null, 2), err?.message);
-      dispatch(failUpload());
 
-      // timeout / নেটওয়ার্ক কাটা / 5xx হলে পোস্ট server-এ তৈরি হয়ে থাকতে পারে,
-      // তাই feed নতুন করে আনাই, যাতে রিফ্রেশ ছাড়াই দেখা যায়
+      // আসল কারণ progress bar-এ দেখাই
+      const code = err?.originalStatus ?? err?.status;
+      const reason =
+        err?.data?.message ?? err?.error ?? err?.message ?? "অজানা সমস্যা";
+      dispatch(failUpload(`${stage}: ${code ? `[${code}] ` : ""}${reason}`));
+
       const status = err?.status;
       const uncertain =
         status === "TIMEOUT_ERROR" ||
@@ -556,7 +518,6 @@ export default function CreatePostPage() {
         dispatch(baseApi.util.invalidateTags(["Post", "Feed"]));
       }
     } finally {
-      // compress করা ফাইল ক্যাশ থেকে মুছে ফেলি (সফল বা ব্যর্থ, দুই ক্ষেত্রেই)
       for (const u of tempUris) {
         try {
           const f = new File(u);
@@ -569,7 +530,6 @@ export default function CreatePostPage() {
     }
   };
 
-  // error বার্তা: i18n-এ key থাকলে সেটা, না থাকলে বাংলা fallback
   const errorMessage = errorKey
     ? t(`postData.${errorKey}`, {
         defaultValue:
@@ -582,7 +542,7 @@ export default function CreatePostPage() {
       className="flex-1 bg-background dark:bg-dark-background"
       style={{ paddingTop: insets.top }}
     >
-      {/* ───────── Header ───────── */}
+      {/* Header */}
       <View className="flex-row items-center gap-3 px-4 py-3">
         <TouchableOpacity
           onPress={() => router.back()}
@@ -615,7 +575,7 @@ export default function CreatePostPage() {
         />
       </View>
 
-      {/* ───────── Type selector (full width) ───────── */}
+      {/* Type selector */}
       <PostTypeSelector
         active={activeType}
         types={["post", "question"]}
@@ -636,12 +596,11 @@ export default function CreatePostPage() {
           contentContainerStyle={{
             padding: 16,
             gap: 16,
-            // কিবোর্ড খোলা থাকলে নিচে বাড়তি জায়গা, যাতে স্ক্রল করা যায়
             paddingBottom:
               insets.bottom + 40 + (isInputFocused ? KEYBOARD_EXTRA_SPACE : 0),
           }}
         >
-          {/* ───────── User row + Privacy select ───────── */}
+          {/* User row + Privacy */}
           <View className="flex-row items-center gap-3">
             <View className="w-12 h-12 rounded-full overflow-hidden bg-accent/20 items-center justify-center border border-border dark:border-dark-border">
               {user?.profileImage ? (
@@ -672,7 +631,7 @@ export default function CreatePostPage() {
             </View>
           </View>
 
-          {/* ───────── Error (মিডিয়া ইত্যাদির ভুল) ───────── */}
+          {/* Error */}
           {errorKey ? (
             <View className="flex-row items-center gap-2 bg-red-500/10 border border-red-500/30 px-4 py-3 rounded-2xl">
               <Ionicons name="alert-circle-outline" size={18} color="#f87171" />
@@ -685,7 +644,7 @@ export default function CreatePostPage() {
             </View>
           ) : null}
 
-          {/* ───────── Live hint (কেন বাটন বন্ধ) ───────── */}
+          {/* Live hint */}
           {!errorKey && liveHint ? (
             <View className="flex-row items-center gap-2 px-1">
               <Ionicons
@@ -699,7 +658,7 @@ export default function CreatePostPage() {
             </View>
           ) : null}
 
-          {/* ───────── Forms (key bodlale remount hoy) ───────── */}
+          {/* Forms */}
           {activeType === "post" ? (
             <View
               onLayout={(e) => {
